@@ -55,7 +55,7 @@ let SESSION={token: (function(){try{return LS.getItem('bla_token')||'';}catch(e)
 /* ⚠️ رابط النشر الحالي. كل «New version» تحت نشرٍ قائم يُبقي الرابط كما
    هو؛ أما «New deployment» فيولّد رابطاً جديداً، وحينها يجب تحديث هذا
    السطر وإعادة رفع الصفحة، وإلا بقيت تخاطب النشر القديم. */
-const SCRIPT_URL_FALLBACK='https://script.google.com/macros/s/AKfycbyfTCrFktvqsaHT5IGVH4pOADwiuaymauEmzOtSPrFm-QJZqMEbMzMLjtRAC40qNlBn/exec';
+const SCRIPT_URL_FALLBACK='https://script.google.com/macros/s/AKfycbyGedkY3hXBsA38vOXU0_UKkpslNp5nldT1h3Bzza0tpDwKCt8y37ZUYaFMaldq2r7X/exec';
 /* 🔐 الرابط المخصّص — متنفَّسٌ حين يموت الرابط الثابت (نشرٌ جديد) فتصير
    الصفحة بلا خادم ولا سبيل لإصلاحها إلا برفع الملف من جديد.
    يُقبل رابط Apps Script وحده بصيغته الدقيقة: الرمز يُرسل إلى هذا
