@@ -4355,7 +4355,7 @@ function autoHubPanelHTML(){
 }
 async function toggleNightAutoTrigger(enable){
   showToast(enable?'⏳ جاري تفعيل الأتمتة الليلية الصامتة...':'⏳ جاري إيقاف الأتمتة الليلية...','i');
-  const r=await callWrite('manageAutoTrigger',{mode:enable?'enable':'disable'}).catch(()=>null);
+  const r=await (hasNativeApi('nativePost')?callWrite('manageAutoTrigger',{mode:enable?'enable':'disable'}):jsonpTo(SCRIPT_URL,{token:SESSION.token,action:'manageAutoTrigger',data:JSON.stringify({mode:enable?'enable':'disable'})},25000)).catch(()=>null);
   if(!r||r.status!=='ok'||(r.result&&r.result.ok===false)){
     showToast('تعذّر تعديل المؤقت الليلي — تأكد من نشر Code.gs','e'); return;
   }
@@ -4365,7 +4365,8 @@ async function toggleNightAutoTrigger(enable){
 }
 async function runFullAutomationUI(){
   showToast('⚡ جاري تشغيل الأتمتة الشاملة (الطلبات + الأعذار + الغياب + تسريع الشيت)...','i');
-  const r=await callWrite('runFullAutomation',{},{postMs:45000,jsonpMs:45000}).catch(()=>null);
+  clearSheetMemCache();
+  const r=await (hasNativeApi('nativePost')?callWrite('runFullAutomation',{},{postMs:45000,jsonpMs:45000}):jsonpTo(SCRIPT_URL,{token:SESSION.token,action:'runFullAutomation',data:'{}'},55000)).catch(()=>null);
   if(!r||r.status!=='ok'||!r.report){
     showToast('تعذّر تشغيل الأتمتة: '+((r&&(r.hint||r.msg))||'انتهت المهلة أو تعذّر الاتصال بالخادم'),'e'); return;
   }
