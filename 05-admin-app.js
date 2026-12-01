@@ -4365,9 +4365,9 @@ async function toggleNightAutoTrigger(enable){
 }
 async function runFullAutomationUI(){
   showToast('⚡ جاري تشغيل الأتمتة الشاملة (الطلبات + الأعذار + الغياب + تسريع الشيت)...','i');
-  const r=await callWrite('runFullAutomation',{}).catch(()=>null);
+  const r=await callWrite('runFullAutomation',{},{postMs:45000,jsonpMs:45000}).catch(()=>null);
   if(!r||r.status!=='ok'||!r.report){
-    showToast('تعذّر تشغيل الأتمتة — تأكد من نشر أحدث نسخة من Code.gs','e'); return;
+    showToast('تعذّر تشغيل الأتمتة: '+((r&&(r.hint||r.msg))||'انتهت المهلة أو تعذّر الاتصال بالخادم'),'e'); return;
   }
   const rep=r.report;
   AUTO_CFG.lastRun=rep.runAt||'';
