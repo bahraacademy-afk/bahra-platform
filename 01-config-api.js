@@ -1533,7 +1533,7 @@ async function callWrite(action, payload, opts){
       return await writeChunked(action, recs, lastErr);
     return {status:'error', msg:'تعذّر الاتصال بالخادم', hint:writeFailHint(lastErr)};
   }
-  try{ return await jsonpCall({action:action, data:data}); }
+  try{ return await (opts.jsonpMs ? jsonpTo(SCRIPT_URL, {token:SESSION.token, action:action, data:data}, opts.jsonpMs) : jsonpCall({action:action, data:data})); }
   catch(e2){ return {status:'error', msg:'تعذّر الاتصال بالخادم', hint:writeFailHint(lastErr||e2)}; }
 }
 /* ✂️ تقسيم السجلات إلى دفعاتٍ يسعها الرابط. كانت الحمولة الطويلة تُرفض
