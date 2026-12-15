@@ -1499,42 +1499,55 @@ let WRITE_POST_OK=false;      // هل نجحت كتابةٌ واحدة عبر PO
    المتصفح مسجَّلٌ أصلاً، فيبدو النظام سليماً والكتابة وحدها معطَّلة. */
 function writeFailHint(e){
   const m=String((e&&e.message)||e||'').slice(0,60);
+  if(/abort|timeout/i.test(m))return 'استغرق الإرسال وقتاً أطول من المعتاد — تأكد من اتصال الإنترنت وحاول مجدداً';
   if(/fetch|network|cors|typeerror|parse|http-(30[12]|40[13])/i.test(m)){
-    if(!WRITE_POST_OK)writeBlockedBanner(m);
-    return 'الخادم لا يقبل الكتابة من هذه الصفحة — اضبط «Who has access» على Anyone في نشر Apps Script ('+m+')';
+    return 'تعذّر إتمام الطلب مؤقتاً — تحقق من اتصال الإنترنت وحاول مرة أخرى';
   }
-  if(/timeout/i.test(m))return 'الخادم تأخّر عن الرد — أعد المحاولة بعد قليل ('+m+')';
-  return 'تحقّق من الشبكة وأعد المحاولة ('+(m||'سببٌ غير معروف')+')';
+  return 'تعذّر إتمام الطلب مؤقتاً — تحقق من الاتصال وحاول مجدداً';
 }
 function writeBlockedBanner(det){
-  try{
-    if(LS.getItem('bla_wblock_hide')==='1')return;
-    topBanner('writeWarn',
-      '⛔ <b>الحفظ لا يصل الخادم</b> — القراءة تعمل والكتابة مرفوضة، وهذه علامة أن النشر غير متاحٍ للجميع. '+
-      'افتح Apps Script ← <b>Deploy ← Manage deployments ← ✏️</b> ← اضبط <b>Who has access = Anyone</b> ← Deploy.',
-      'تفصيل الخطأ: '+esc(String(det||'')),
-      ()=>{try{LS.setItem('bla_wblock_hide','1');}catch(e){}});
-  }catch(e){}
+  // معطّل بناءً على طلب الإدارة حتى لا تظهر أي رسائل تقنية للمستخدمين
+  return;
+}
+window._writeInFlight = window._writeInFlight || 0;
+function _afterWriteResult(r, opts){
+  if (r && (r.status === 'ok' || r.ok === true)){
+    clearAllClientCaches();
+    window._dirtySync = true;
+    if (!(opts && opts.noAutoRefresh) && typeof scheduleAutoRefresh_ === 'function'){
+      scheduleAutoRefresh_(opts && opts.refreshDelay != null ? opts.refreshDelay : 750);
+    }
+  }
+  return r;
 }
 async function callWrite(action, payload, opts){
   opts = opts || {};
+  window._writeInFlight = (window._writeInFlight || 0) + 1;
   clearSheetMemCache();
   const body = Object.assign({token:SESSION.token, action:action}, payload);
   let lastErr = null;
   try{
-    const r = await postJSONRead(SCRIPT_URL, body, opts.postMs || 8000);
-    if (r){ WRITE_POST_OK=true; document.getElementById('writeWarn')?.remove(); return r; }
-  }catch(e){ lastErr = e; }
-  // الاحتياطي: الرابط محدود الطول، فالحمولة الطويلة تُرسَل على دفعات
-  const recs = payload && payload.records;
-  const data = JSON.stringify(recs || payload);
-  if (encodeURIComponent(data).length > JSONP_MAX_DATA){
-    if (Array.isArray(recs) && recs.length>1 && CHUNKABLE_.indexOf(action)>-1)
-      return await writeChunked(action, recs, lastErr);
-    return {status:'error', msg:'تعذّر الاتصال بالخادم', hint:writeFailHint(lastErr)};
+    try{
+      const hasFile = !!(body.fileData || (Array.isArray(body.records) && body.records.some(x=>x&&x.fileData)));
+      const postMs = opts.postMs || (hasFile || action==='uploadFile' || action==='addRequest' ? 45000 : 12000);
+      const r = await postJSONRead(SCRIPT_URL, body, postMs);
+      if (r){ WRITE_POST_OK=true; document.getElementById('writeWarn')?.remove(); return _afterWriteResult(r, opts); }
+    }catch(e){ lastErr = e; }
+    // الاحتياطي: الرابط محدود الطول، فالحمولة الطويلة تُرسَل على دفعات
+    const recs = payload && payload.records;
+    const data = JSON.stringify(recs || payload);
+    if (encodeURIComponent(data).length > JSONP_MAX_DATA){
+      if (Array.isArray(recs) && recs.length>1 && CHUNKABLE_.indexOf(action)>-1)
+        return _afterWriteResult(await writeChunked(action, recs, lastErr), opts);
+      return {status:'error', msg:'تعذّر الاتصال بالخادم', hint:writeFailHint(lastErr)};
+    }
+    try{
+      const jr = await (opts.jsonpMs ? jsonpTo(SCRIPT_URL, {token:SESSION.token, action:action, data:data}, opts.jsonpMs) : jsonpCall({action:action, data:data}));
+      return _afterWriteResult(jr, opts);
+    }catch(e2){ return {status:'error', msg:'تعذّر الاتصال بالخادم', hint:writeFailHint(lastErr||e2)}; }
+  }finally{
+    window._writeInFlight = Math.max(0, (window._writeInFlight || 1) - 1);
   }
-  try{ return await (opts.jsonpMs ? jsonpTo(SCRIPT_URL, {token:SESSION.token, action:action, data:data}, opts.jsonpMs) : jsonpCall({action:action, data:data})); }
-  catch(e2){ return {status:'error', msg:'تعذّر الاتصال بالخادم', hint:writeFailHint(lastErr||e2)}; }
 }
 /* ✂️ تقسيم السجلات إلى دفعاتٍ يسعها الرابط. كانت الحمولة الطويلة تُرفض
    كلياً فيضيع تحضير يومٍ كامل؛ الآن تصل على دفعات، وإن انقطعت في
@@ -1772,27 +1785,129 @@ function topBanner(id,msg,det,onHide){
    الشيت مباشرةً فلا تراه إلا بخروجٍ ودخول. زرٌّ واحد في الشريط العلوي
    يعيد القراءة ثم يرسم الصفحة الحالية نفسها — بلا فقدان مكانك. */
 let REFRESH_BUSY=false;
+let _SILENT_SYNC_BUSY=false;
+let _AUTO_SYNC_TIMER=null;
+window._lastSyncAt = window._lastSyncAt || Date.now();
+window._dirtySync = false;
+window._pendingRepaint = false;
+
+function clearAllClientCaches(){
+  try{ clearSheetMemCache(); }catch(e){}
+  try{ BOOT_SHEETS=null; BOOT_AT=0; }catch(e){}
+  try{ clearDataSnapshot(); }catch(e){}
+  try{ _gradArc=null; _gradArcErr=''; }catch(e){}
+  try{ delete window._chStartMs; }catch(e){}
+}
+window.clearAllClientCaches=clearAllClientCaches;
+
+function isUserEditingOrModalOpen(){
+  try{
+    const mods=document.querySelectorAll('.modal-overlay.show,.modal-overlay.open,.mbg.show,.mbg.open,.acct-ov.show,.acct-ov.open,[role="dialog"]');
+    for(const m of mods){
+      if(m && m.offsetParent!==null && getComputedStyle(m).display!=='none' && getComputedStyle(m).visibility!=='hidden') return true;
+    }
+    const ae=document.activeElement;
+    const mc=document.getElementById('mcontent');
+    if(ae && mc && mc.contains(ae)){
+      const tag=(ae.tagName||'').toUpperCase();
+      if(tag==='TEXTAREA'||tag==='SELECT'||ae.isContentEditable) return true;
+      if(tag==='INPUT'){
+        const tp=(ae.type||'text').toLowerCase();
+        if(['button','submit','reset','checkbox','radio'].indexOf(tp)===-1) return true;
+      }
+    }
+  }catch(e){}
+  return false;
+}
+
+function repaintCurrentPageQuiet(){
+  const cur=window._curPg||{r:(user&&user.role)||role,pg:null};
+  const r=(user&&user.role)||role;
+  const pg=cur.pg;
+  if(r==='a')showAPage(pg||'overview',pg?document.getElementById('sn-'+pg):null,{quiet:true,keepScroll:true,skipAutoSync:true});
+  else if(r==='t')showTPage(pg||'home',pg?document.getElementById('sn-'+pg):null,{quiet:true,keepScroll:true,skipAutoSync:true});
+  else showSPage(pg||'home',pg?document.getElementById('sn-'+pg):null,{quiet:true,keepScroll:true,skipAutoSync:true});
+  try{ updateNotifBadges(); }catch(e){}
+}
+window.repaintCurrentPageQuiet=repaintCurrentPageQuiet;
+
+async function silentRefreshCurrentView(){
+  if(_SILENT_SYNC_BUSY||REFRESH_BUSY)return;
+  if((window._writeInFlight||0)>0){ scheduleAutoRefresh_(600); return; }
+  if(!serverReachable()||!SESSION||!SESSION.token)return;
+  _SILENT_SYNC_BUSY=true;
+  const btn=document.getElementById('refreshBtn');
+  if(btn)btn.classList.add('spin');
+  try{
+    clearSheetMemCache();
+    try{ BOOT_SHEETS=null; BOOT_AT=0; }catch(e){}
+    try{ _gradArc=null; _gradArcErr=''; }catch(e){}
+    try{ delete window._chStartMs; }catch(e){}
+    await bootThenLoad({requireBoot:false});
+    window._lastSyncAt=Date.now();
+    window._dirtySync=false;
+    try{ updateNotifBadges(); }catch(e){}
+    if(isUserEditingOrModalOpen()){
+      window._pendingRepaint=true;
+    }else{
+      window._pendingRepaint=false;
+      repaintCurrentPageQuiet();
+    }
+  }catch(e){
+    console.warn('[auto-sync]', e&&e.message||e);
+  }finally{
+    _SILENT_SYNC_BUSY=false;
+    if(btn&&!REFRESH_BUSY)btn.classList.remove('spin');
+  }
+}
+
+function scheduleAutoRefresh_(delayMs){
+  if(_AUTO_SYNC_TIMER) clearTimeout(_AUTO_SYNC_TIMER);
+  _AUTO_SYNC_TIMER=setTimeout(()=>{
+    _AUTO_SYNC_TIMER=null;
+    silentRefreshCurrentView();
+  }, delayMs==null?700:delayMs);
+}
+window.scheduleAutoRefresh_=scheduleAutoRefresh_;
+
+/* تحديث تلقائي ذكي عند الضغط على أي تبويب أو صفحة (فوري بلا وميض وبلا فقدان التمرير) */
+function triggerPageSyncOnNav(pg, opts, samePage){
+  if(opts&&(opts.quiet||opts.skipAutoSync))return;
+  if(!serverReachable()||!SESSION||!SESSION.token)return;
+  const age=Date.now()-(window._lastSyncAt||0);
+  if(window._dirtySync || samePage || age>15000){
+    scheduleAutoRefresh_(120);
+  }
+}
+window.triggerPageSyncOnNav=triggerPageSyncOnNav;
+
+/* إذا اكتمل التحديث أثناء فتح نافذة أو الكتابة، نعيد الرسم بهدوء فور إغلاقها */
+document.addEventListener('click',function(){
+  if(!window._pendingRepaint)return;
+  setTimeout(()=>{
+    if(window._pendingRepaint && !isUserEditingOrModalOpen()){
+      window._pendingRepaint=false;
+      repaintCurrentPageQuiet();
+    }
+  },180);
+},true);
+
 async function refreshNow(){
   if(REFRESH_BUSY)return;
   if(!serverReachable()){showToast('الصفحة غير مربوطة بالخادم','w');return;}
+  if(_AUTO_SYNC_TIMER){clearTimeout(_AUTO_SYNC_TIMER);_AUTO_SYNC_TIMER=null;}
   REFRESH_BUSY=true;
   const btn=document.getElementById('refreshBtn');
   if(btn){btn.classList.add('spin');btn.disabled=true;}
   showToast('جاري التحديث...','i');
-  const cur=window._curPg||{r:(user&&user.role)||role,pg:null};
   try{
-    /* ذاكرات العميل تُفرَّغ وإلا بقيت الصفحة تعرض المقروء سابقاً */
-    try{ _gradArc=null; _gradArcErr=''; }catch(e){}
-    try{ delete window._chStartMs; }catch(e){}
-    const r=(user&&user.role)||role;
-    if(r==='a')await loadAdmin();
-    else if(r==='t')await loadTrainer();
-    else await loadStudent();
-    const pg=cur.pg;
-    if(r==='a')showAPage(pg||'overview',pg?document.getElementById('sn-'+pg):null,{quiet:true,keepScroll:true});
-    else if(r==='t')showTPage(pg||'home',pg?document.getElementById('sn-'+pg):null);
-    else showSPage(pg||'home',pg?document.getElementById('sn-'+pg):null);
-    try{ updateNotifBadges(); }catch(e){}
+    /* تفريغ كل ذاكرات العميل والكاش المحلي لضمان قراءة أحدث بيانات الخادم */
+    clearAllClientCaches();
+    await bootThenLoad({requireBoot:false});
+    window._lastSyncAt=Date.now();
+    window._dirtySync=false;
+    window._pendingRepaint=false;
+    repaintCurrentPageQuiet();
     showToast('✅ حُدِّثت البيانات','s');
   }catch(e){
     showToast('تعذّر التحديث — تحقّق من الاتصال وأعد المحاولة','e');
@@ -2293,6 +2408,7 @@ async function loadStudent(){
   }
   await p2;
   courses.forEach(s=>{ s.abs=absPctFromBase(s.sid,s.code,s.course,s.grp,s.half,isActive(s.status)); }); // ⭐ النسبة دائماً من "قاعدة الغياب" (تجاهل العمود I القديم)
+  window._lastSyncAt=Date.now();
   saveDataSnapshot();
 }
 
@@ -2323,6 +2439,7 @@ async function loadTrainer(){
   }
   await p2;
   students.forEach(s=>{ s.abs=absPctFromBase(s.sid,s.code,s.course,s.grp,s.half,isActive(s.status)); }); // ⭐ النسبة دائماً من "قاعدة الغياب" (تجاهل العمود I القديم)
+  window._lastSyncAt=Date.now();
   saveDataSnapshot();
 }
 
@@ -2369,6 +2486,7 @@ async function loadAdmin(){
   }
   await Promise.all([loadSchedule(), loadAbsenceBase(), loadRequests(), loadDelegations(), loadRubrics(), loadLessonPreps(), loadCoTrainers(), loadDepExceptions(), loadSpecs()]);
   allCourses.forEach(s=>{ s.abs=absPctFromBase(s.sid,s.code,s.course,s.grp,s.half,isActive(s.status)); }); // ⭐ النسبة دائماً من "قاعدة الغياب" (تجاهل العمود I القديم)
+  window._lastSyncAt=Date.now();
   saveDataSnapshot();
 }
 // هل المدرب حالي (مسجّل في القاعدة)؟

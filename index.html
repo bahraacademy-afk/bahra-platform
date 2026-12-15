@@ -12,10 +12,10 @@
 
 
 
-<script src="00-boot-helpers.js?v=2026-12-14"></script>
-<link rel="stylesheet" href="01-base.css?v=2026-12-14">
-<link rel="stylesheet" href="02-ux-themes.css?v=2026-12-14">
-<link rel="stylesheet" href="03-mobile-modern.css?v=2026-12-14">
+<script src="00-boot-helpers.js?v=2026-12-15"></script>
+<link rel="stylesheet" href="01-base.css?v=2026-12-15">
+<link rel="stylesheet" href="02-ux-themes.css?v=2026-12-15">
+<link rel="stylesheet" href="03-mobile-modern.css?v=2026-12-15">
 </head>
 <body>
 
@@ -33,6 +33,27 @@
     <div class="splash-status" id="splashStatus">جاري تحميل البيانات...</div>
   </div>
 </div>
+<script>
+(function(){
+  try{
+    var fav=document.querySelector('link[rel="icon"]');
+    var img=document.getElementById('splashLogo');
+    if(fav&&img&&fav.href) img.src=fav.href;
+  }catch(e){}
+  setTimeout(function(){
+    var sp=document.getElementById('splash');
+    if(sp && !sp.classList.contains('hide')){
+      if(typeof window.restoreSession==='function' && !window._bootStarted){
+        try{ window._bootInit && window._bootInit(); }catch(e){}
+      }
+      setTimeout(function(){
+        var sp2=document.getElementById('splash');
+        if(sp2 && !sp2.classList.contains('hide')){ sp2.classList.add('hide'); setTimeout(function(){ try{sp2.remove();}catch(e){} }, 600); }
+      }, 4000);
+    }
+  }, 10000);
+})();
+</script>
 
 <div class="bg-layer">
   <div class="bg-grid"></div>
@@ -244,14 +265,14 @@
   </div>
   <button onclick="toggleTx()" id="txBtn" class="tb-ic" title="تغيير اللغة" aria-label="تغيير اللغة">🌐</button>
 </div>
-<script src="01-config-api.js?v=2026-12-14"></script>
-<script src="02-acad-schedule.js?v=2026-12-14"></script>
-<script src="03-student-app.js?v=2026-12-14"></script>
-<script src="04-trainer-app.js?v=2026-12-14"></script>
-<script src="05-admin-app.js?v=2026-12-14"></script>
-<script src="06-reports-print.js?v=2026-12-14"></script>
-<script src="07-requests-ui.js?v=2026-12-14"></script>
-<script src="08-init.js?v=2026-12-14"></script>
+<script src="01-config-api.js?v=2026-12-15"></script>
+<script src="02-acad-schedule.js?v=2026-12-15"></script>
+<script src="03-student-app.js?v=2026-12-15"></script>
+<script src="04-trainer-app.js?v=2026-12-15"></script>
+<script src="05-admin-app.js?v=2026-12-15"></script>
+<script src="06-reports-print.js?v=2026-12-15"></script>
+<script src="07-requests-ui.js?v=2026-12-15"></script>
+<script src="08-init.js?v=2026-12-15"></script>
 
 </body>
 </html>

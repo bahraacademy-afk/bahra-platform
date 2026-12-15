@@ -5580,22 +5580,24 @@ function initQuickLogin(){
     if(e.key==='Enter'){ e.preventDefault(); const ph=document.getElementById('inpPh'); if(ph)ph.focus(); }
   });
 }
-document.addEventListener('DOMContentLoaded',()=>{
-  setSplashLogo();
-  loadThemeCfg(); loadScheme(); applySeasonTheme();   // 🎨 مظهره + مناسبة اليوم من أول لحظة
-  initQuickLogin();
-  restoreSession();
-  // ⚡ أيقظ الخادم مبكراً — إن كانت هناك جلسة محفوظة فـ restoreSession تتكفّل،
-  //    وإلا فالمستخدم على شاشة الدخول وسيضغط «دخول» خلال ثوانٍ.
-  /* 🏷️ فحص البصمة يعمل في الحالتين: مع جلسةٍ محفوظة أو بدونها،
-     وإلا بقي المستخدم المُسجَّل لا يرى أن خادمه قديم. */
+function _bootInit(){
+  if(window._bootStarted) return;
+  window._bootStarted = true;
+  try{ setSplashLogo(); }catch(e){}
+  try{ if(typeof loadThemeCfg==='function') loadThemeCfg(); }catch(e){}
+  try{ if(typeof loadScheme==='function') loadScheme(); }catch(e){}
+  try{ if(typeof applySeasonTheme==='function') applySeasonTheme(); }catch(e){}
+  try{ initQuickLogin(); }catch(e){}
+  try{ restoreSession(); }catch(e){ try{ hideSplash(); }catch(_){} }
   try{ if(!LS.getItem('bla_token')) setTimeout(warmServer,150); else setTimeout(buildProbe,1500); }catch(e){}
   try{ apiNoteRender(); }catch(e){}
-  /* 🔧 مفتاحٌ خفيّ لإعداد الخادم على الحاسب — لا أثر له في الواجهة */
   try{ document.addEventListener('keydown',e=>{
     if(e.ctrlKey&&e.shiftKey&&(e.key==='K'||e.key==='k')){ e.preventDefault(); apiUrlPanel(); }
   }); }catch(e){}
-});
+}
+window._bootInit = _bootInit;
+if(document.readyState !== 'loading') _bootInit();
+else document.addEventListener('DOMContentLoaded', _bootInit);
 
 
 // Ripple effect on all buttons
