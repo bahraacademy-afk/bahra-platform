@@ -6,15 +6,27 @@ function buildTrainerApp(){
   showTPage('home',null);
 }
 
-function showTPage(pg,el){
+function showTPage(pg,el,opts){
+  const prevPg=window._curPg&&window._curPg.r==='t'?window._curPg.pg:null;
+  const samePage=(prevPg===pg);
   window._curPg={r:'t',pg:pg};
   if(el){document.querySelectorAll('.sitem').forEach(i=>i.className='sitem');el.className='sitem active at'}
   if(window._mobPages){window._mobPages.active=pg;} if(typeof setMobActive==='function')setMobActive(pg);
   const mc=document.getElementById('mcontent');
+  const quiet=!!(opts&&opts.quiet);
+  const sc=document.scrollingElement||document.documentElement;
+  const keepY=(opts&&opts.keepScroll&&sc)?sc.scrollTop:null;
+  const paint=()=>{try{
+    mc.innerHTML=tPgs[pg]?tPgs[pg]():pageMissing(pg,"showTPage('home',null)");
+    renderThemeRibbon();
+    if(!quiet)animCards();
+    if(currentLang==='en')translateNode(mc);
+    if(keepY!=null&&sc)sc.scrollTop=keepY;
+  }catch(err){pageErr(mc,err,()=>showTPage(pg,null));}};
+  if(quiet){paint();return;}
   mc.innerHTML='<div class="empty"><div class="empty-icon">⏳</div>جاري التحميل...</div>';
-  setTimeout(()=>{try{
-    mc.innerHTML=tPgs[pg]?tPgs[pg]():pageMissing(pg,"showTPage('home',null)");renderThemeRibbon();animCards();if(currentLang==='en')translateNode(mc);
-  }catch(err){pageErr(mc,err,()=>showTPage(pg,null));}},10);
+  setTimeout(paint,10);
+  if(typeof triggerPageSyncOnNav==='function')triggerPageSyncOnNav(pg,opts,samePage);
 }
 /* صفحة غير معروفة: كانت تُخرج '' فتبقى الشاشة بيضاء بلا تفسير ولا
    طريق للرجوع. الآن رسالة واضحة وزر يعيده لرئيسيته. */
