@@ -31,6 +31,8 @@ const A_MERGED={
       الشعبة الرابعة إلى مكان آخر، ويعيد fadeUp بطول ثانية على كل بطاقة.
       القياس قبل الإصلاح: ٨١٠ms حتى تستقر الحركة، والتمرير ٢٤٠ ← ٢٠٥٦. */
 function showAPage(pg,el,opts){
+  const prevPg=window._curPg&&window._curPg.r==='a'?window._curPg.pg:null;
+  const samePage=(prevPg===pg);
   window._curPg={r:'a',pg:pg};
   const mg=A_MERGED[pg];
   if(mg){ window[mg.key]=mg.tab; pg=mg.pg; el=document.getElementById('sn-'+pg); }
@@ -47,10 +49,11 @@ function showAPage(pg,el,opts){
     if(currentLang==='en')translateNode(mc);
     if(keepY!=null&&sc)sc.scrollTop=keepY;
     if(pg==='overview')setTimeout(()=>renderKPI('all',null),60);
-    if(pg==='maintenance')setTimeout(refreshSystemHealth,60);
+    if(pg==='maintenance'&&!(opts&&opts.skipAutoSync))setTimeout(refreshSystemHealth,60);
   }catch(err){pageErr(mc,err,()=>showAPage(pg,null));}};
   if(quiet){paint();return;}
   mc.innerHTML='';setTimeout(paint,10);
+  if(typeof triggerPageSyncOnNav==='function')triggerPageSyncOnNav(pg,opts,samePage);
 }
 /* إعادة بناء صفحة الجدول بهدوء (تغيير إعداد / مرشّح / وضع) */
 function schReflow(){showAPage('schedule',null,{quiet:true,keepScroll:true});}
