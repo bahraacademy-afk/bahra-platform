@@ -140,14 +140,29 @@ function mobNav(page,btn,r){
   else showAPage(page,side);
 }
 
-function showSPage(pg,el){
+function showSPage(pg,el,opts){
+  const prevPg=window._curPg&&window._curPg.r==='s'?window._curPg.pg:null;
+  const samePage=(prevPg===pg);
   window._curPg={r:'s',pg:pg};
   if(el){document.querySelectorAll('.sitem').forEach(i=>i.className='sitem');el.className='sitem active'}
   if(window._mobPages){window._mobPages.active=pg;} if(typeof setMobActive==='function')setMobActive(pg);
   const mc=document.getElementById('mcontent');
+  const quiet=!!(opts&&opts.quiet);
+  const sc=document.scrollingElement||document.documentElement;
+  const keepY=(opts&&opts.keepScroll&&sc)?sc.scrollTop:null;
+  const paint=()=>{try{
+    if(!quiet)mc.style.animation='fadeIn .3s ease';
+    mc.innerHTML=sPgs[pg]?sPgs[pg]():pageMissing(pg,"showSPage('home',null)");
+    renderThemeRibbon();
+    if(!quiet)animCards();
+    if(currentLang==='en')translateNode(mc);
+    if(keepY!=null&&sc)sc.scrollTop=keepY;
+  }catch(err){pageErr(mc,err,()=>showSPage(pg,null));}};
+  if(quiet){paint();return;}
   mc.innerHTML='';
   mc.style.animation='none';
-  setTimeout(()=>{try{mc.style.animation='fadeIn .3s ease';mc.innerHTML=sPgs[pg]?sPgs[pg]():pageMissing(pg,"showSPage('home',null)");renderThemeRibbon();animCards();if(currentLang==='en')translateNode(mc);}catch(err){pageErr(mc,err,()=>showSPage(pg,null));}},10);
+  setTimeout(paint,10);
+  if(typeof triggerPageSyncOnNav==='function')triggerPageSyncOnNav(pg,opts,samePage);
 }
 
 // ===== المكتبة العلمية (نظري + عملي لكل المقررات) =====
@@ -601,7 +616,7 @@ async function libSaveMat(code){
     showToast('✅ تمت إضافة المادة','s');
     if(user.role==='t'){await loadTrainer();showTPage('library',document.getElementById('sn-library'));}
     else{await loadAdmin();showAPage('library',document.getElementById('sn-library'));}
-  }catch(e){showToast('تعذّر الاتصال بالخادم — تأكد من نشر Apps Script وإعادة التفويض','e');}
+  }catch(e){showToast('تعذّر الاتصال مؤقتاً — تحقق من الإنترنت وحاول مرة أخرى','e');}
 }
 window.libAddMat=libAddMat;window.libSaveMat=libSaveMat;
 
