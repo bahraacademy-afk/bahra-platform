@@ -14,11 +14,11 @@ function make(){
   const clock={skew:0}, props={}, cache={}, drive={};
   class Sheet{
     constructor(n,rows){this.n=n;this.r=rows||[];this.max=1000;}
-    getLastRow(){return this.r.length;} getMaxRows(){return this.max;} insertRowsAfter(a,n){this.max+=n;} setFrozenRows(){}
+    getLastRow(){return this.r.length;} getMaxRows(){return this.max;} insertRowsAfter(a,n){this.max+=n;} setFrozenRows(){} getMaxColumns(){return this.w||26;} insertColumnsAfter(a,n){this.w=(this.w||26)+n;}
     appendRow(v){this.r.push(v.map(x=>this.cell(x)));}
     cell(v){ if(typeof v==='string'&&v[0]==='=')throw new Error('formula injected: '+v); if(String(v).length>50000)throw new Error('cell too big'); return String(v); }
     getRange(r,c,nr=1,nc=1){ const S=this,o={setNumberFormat:()=>o,
-      setValues(v){ if(r+nr-1>S.max)throw new Error('range out of bounds'); if(v.length!==nr||v.some(x=>x.length!==nc))throw new Error('bad dims'); v.forEach((row,i)=>{ const R=S.r[r-1+i]=S.r[r-1+i]||[]; row.forEach((x,j)=>R[c-1+j]=S.cell(x)); }); return o; }, setValue:v=>o.setValues([[v]]),
+      setValues(v){ if(r+nr-1>S.max||c+nc-1>S.getMaxColumns())throw new Error('range out of bounds'); if(v.length!==nr||v.some(x=>x.length!==nc))throw new Error('bad dims'); v.forEach((row,i)=>{ const R=S.r[r-1+i]=S.r[r-1+i]||[]; row.forEach((x,j)=>R[c-1+j]=S.cell(x)); }); return o; }, setValue:v=>o.setValues([[v]]),
       getValues:()=>Array.from({length:nr},(_,i)=>Array.from({length:nc},(_,j)=>(S.r[r-1+i]||[])[c-1+j]??'')), getDisplayValues:()=>o.getValues()}; return o; }
   }
   const sheets={'سجل المقررات':new Sheet('r',SEED.map(r=>r.slice()))};
@@ -34,12 +34,12 @@ function make(){
     DriveApp:{createFolder:()=>({getId:()=>'fold',createFile:b=>{const id='d'+Object.keys(drive).length;drive[id]=b;return{getId:()=>id};}}),getFolderById:()=>ctx.DriveApp.createFolder(),getFileById:id=>({getBlob:()=>drive[id]})}});
   for(const f of ['06_Learning.gs','07_Learning_Auth.gs'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../../backend',f),'utf8'),ctx,{filename:f});
   /* بدائل دوال Code.gs التي تستعملها 07_Learning_Auth.gs */
-  const flags={hide:false}; ctx.TAB={records:'سجل المقررات'}; ctx.ssOne_=()=>ss; ctx.safeValues_=n=>sheets[n]?sheets[n].r:[];
+  const flags={hide:false}; ctx.TAB={records:'سجل المقررات',schedule:'الجدول'}; ctx.ssOne_=()=>ss; ctx.safeValues_=n=>sheets[n]?sheets[n].r:[];
   ctx.nameKey_=s=>String(s||'').replace(/^م\.\s*/,'').replace(/[أإآ]/g,'ا').replace(/\s+/g,''); ctx.gradesHidden_=pl=>pl.role==='s'&&flags.hide;
   ctx.verifyToken_=t=>USERS[t]?{uid:USERS[t].id,role:USERS[t].role,name:USERS[t].name}:null; ctx.getSheet_=p=>JSON.parse(ctx.doGet({parameter:p}).t);
   ctx.doGet=e=>{ const u=USERS[e.parameter.token]; if(!u)return out('{"ok":false,"error":"invalid_token"}');
     return out(JSON.stringify({ok:true,values:sheets['سجل المقررات'].r.filter((r,i)=>!i||u.role==='a'||(u.role==='t'?r[6]===u.name:r[1]===u.id))})); };
   const call=(who,action,p)=>JSON.parse(ctx.LMS_tryHandle_({parameter:{},postData:{contents:JSON.stringify({...p,token:who,action})}}).getContent());
-  return {ctx,call,clock,flags,sheets,drive,ok(...a){const r=call(...a);if(r.status!=='ok')throw new Error(a[1]+': '+r.msg);return r;}};
+  return {add:(n,r)=>sheets[n]=new Sheet(n,r),reg,ctx,call,clock,flags,sheets,drive,ok(...a){const r=call(...a);if(r.status!=='ok')throw new Error(a[1]+': '+r.msg);return r;}};
 }
 module.exports={make,USERS,SEED,TERM};

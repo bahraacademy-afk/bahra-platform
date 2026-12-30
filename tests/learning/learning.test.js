@@ -1,7 +1,7 @@
 /* node --test tests/learning/learning.test.js */
 const {test}=require('node:test'),A=require('assert/strict'),{make}=require('./gas');
 const DAY=864e5, F={fileName:'حل.pdf',mime:'application/pdf',fileData:Buffer.from('%PDF demo').toString('base64')};
-const sec=(g,who,grp)=>g.ok(who,'lmsAssigns').secs.find(s=>s.grp===grp).k;
+const sec=(g,who,grp)=>g.ok(who,'lmsAssigns').secs.find(s=>s.grps.includes(grp)).k;
 const deny=(r,code)=>{A.equal(r.status,'error',JSON.stringify(r));if(code)A.equal(r.code,code,r.msg);};
 function assign(g,o){ return g.ok('t1','lmsAssignSave',{secs:[sec(g,'t1','10')],title:'واجب 1',body:'=SUM(1)',due:Date.now()+DAY,max:10,status:'published',...o}).id; }
 function exam(g,o={}){ return g.ok('t1','lmsExamSave',{secs:[sec(g,'t1','10')],title:'اختبار',opens:Date.now()-1000,closes:Date.now()+DAY,mins:30,tries:1,shuffle:true,show:'now',showKey:true,status:'published',
@@ -98,3 +98,37 @@ test('حجب الدرجات العام يسري في الخادم على الو�
   const x=exam(g,{questions:[{type:'tf',text:'س',ans:0,pts:1}]}), p=g.ok('s1','lmsExamStart',{id:x}); g.flags.hide=true;
   A.equal(g.ok('s1','lmsExamSubmit',{id:p.attempt.id,answers:{}}).result.score,null); const a=g.ok('s1','lmsAssigns').items[0].sub; A.equal(a.grade,null); A.equal(a.note,'');
   g.clock.skew=2*DAY; deny(g.call('s1','lmsExamReview',{id:p.attempt.id}),'held'); A.equal(g.ok('t1','lmsSubs',{id}).rows.find(r=>r.sub).sub.grade,7); g.flags.hide=false; A.equal(g.ok('s1','lmsAssigns').items[0].sub.grade,7); });
+
+/* ── الفصول المدموجة حسب الجدول ── */
+const H7=['الشعبة','اليوم','الحصة','الوقت','المادة','المدرب','القاعة'], slot=(grp,day,p,c='مبادئ الحاسب')=>[grp,day,p,'8',c,'مدرب أول','1'];
+const merged=(rows)=>{ const g=make(); g.add('الجدول',[H7,...rows]); return g; };
+const courses=(g,w)=>g.ok(w,'lmsGroups').groups.filter(x=>x.kind==='course');
+test('شعبتان بنفس المادة والمدرب والوقت = فصل واحد: قروب وواجب واختبار ودرجات',()=>{ const g=merged([slot('10','الأحد','1'),slot('شعبة 11','الأحد','1'),slot('11','الاثنين','2'),slot('12','الأحد','1','دوائر كهربائية')]);
+  const c=courses(g,'t1'); A.equal(c.length,1); A.deepEqual(c[0].grps,['10','11']); A.equal(c[0].count,3); A.deepEqual(courses(g,'s3')[0].grps,['10','11']); A.equal(courses(g,'s4').length,1);
+  const p=g.ok('s3','lmsPostSave',{scope:'c:'+c[0].ks[1],body:'من شعبة 11'}).post; A.equal(p.scope,c[0].scope); A.equal(g.ok('s1','lmsFeed',{scope:c[0].scope}).posts.length,1); deny(g.call('s4','lmsFeed',{scope:c[0].scope}),'forbidden');
+  A.equal(g.ok('s1','lmsMembers',{scope:c[0].scope}).members.length,4); A.equal(g.ok('t1','lmsAssigns').secs.length,1);
+  const id=g.ok('t1','lmsAssignSave',{secs:[c[0].ks[0]],title:'و',due:Date.now()+DAY,max:10}).id, x=exam(g,{secs:[c[0].ks[0]]}); A.equal(g.ok('s3','lmsAssigns').items.length,1); A.equal(g.ok('s4','lmsAssigns').items.length,0);
+  const s=g.ok('s3','lmsSubmit',{id,body:'حل'}).sub; g.ok('t1','lmsGrade',{id:s.id,grade:7}); g.ok('s3','lmsExamStart',{id:x}); A.equal(g.ok('t1','lmsAssigns').items[0].total,3); A.equal(g.ok('t1','lmsSubs',{id}).rows.length,3);
+  const b=g.ok('t1','lmsBook',{scope:c[0].scope}); A.equal(b.items.length,2); A.equal(b.rows.length,3); const r=b.rows.find(r=>r.sid==='1003'); A.equal(r.c[id].g,7); A.equal(r.c[x].st,'active'); deny(g.call('s1','lmsBook',{scope:c[0].scope}),'forbidden'); });
+test('شعبة بلا حصص للمادة تنضم إلى فصل مدربها، والأوقات المختلفة تبقى منفصلة',()=>{ let g=merged([slot('11','الأحد','1')]); A.equal(courses(g,'t1').length,1); A.deepEqual(courses(g,'s1')[0].grps,['10','11']);
+  g=merged([slot('10','الأحد','1'),slot('11','الأحد','2')]); A.equal(courses(g,'t1').length,2); deny(g.call('s3','lmsFeed',{scope:courses(g,'s1')[0].scope}),'forbidden');
+  g=merged([slot('10','الأحد','1'),slot('11','الأحد','2')]); g.sheets['سجل المقررات'].r.push(g.reg('1005','متدرب إعادة','13','101 حاسب','مبادئ الحاسب','مدرب أول')); A.equal(courses(g,'t1').length,3); });
+test('منشورات ما قبل الدمج تبقى ظاهرة بعده',()=>{ const g=make(); g.ok('s1','lmsPostSave',{scope:'c:'+courses(g,'s1')[0].ks[0],body:'قديم'}); g.add('الجدول',[H7,slot('10','الأحد','1'),slot('11','الأحد','1')]); g.clock.skew=11*60e3; A.equal(g.ok('s3','lmsFeed',{scope:courses(g,'s3')[0].scope}).posts[0].body,'قديم'); });
+test('النصف المنتهي للاطلاع فقط',()=>{ const g=make(), id=assign(g,{late:true}), sc=courses(g,'s1')[0].scope; g.ok('s1','lmsPostSave',{scope:sc,body:'م'});
+  g.sheets['سجل المقررات'].r.forEach((r,i)=>{ if(i&&r[4]==='101 حاسب')r[11]='سابق'; }); g.clock.skew=11*60e3; const c=courses(g,'s1').filter(x=>x.scope===sc); A.equal(c[0].past,true); A.equal(g.ok('s1','lmsFeed',{scope:sc}).canPost,false); A.equal(g.ok('s1','lmsFeed',{scope:sc}).posts.length,1);
+  deny(g.call('s1','lmsPostSave',{scope:sc,body:'x'}),'past'); deny(g.call('s1','lmsSubmit',{id,body:'x'}),'past'); A.equal(g.ok('t1','lmsAssigns').secs.length,0); A.equal(g.ok('t1','lmsSubs',{id}).rows.length,2); A.equal(g.ok('s1','lmsHome').assigns.length,0); });
+
+/* ── واجب الاختيارات ── */
+const Q=[{type:'mcq',text:'س1',opts:['أ','ب','ج'],ans:1,pts:2},{type:'multi',text:'س2',opts:['أ','ب','ج'],ans:[0,2],pts:2},{type:'tf',text:'س3',ans:1,pts:1}];
+test('واجب اختيارات: تصحيح آلي، ومحاولات، والمفتاح لا يصل قبل الموعد',()=>{ const g=make(), id=assign(g,{kind:'quiz',tries:2,showKey:true,questions:Q}); const it=g.ok('s1','lmsAssigns').items[0]; A.equal(it.kind,'quiz'); A.equal(it.max,5); A.equal(it.count,3);
+  const p=g.ok('s1','lmsAssignPaper',{id}); A.ok(!JSON.stringify(p).includes('"ans"')); deny(g.call('s3','lmsAssignPaper',{id}),'forbidden'); deny(g.call('s1','lmsAssignGet',{id}),'forbidden'); deny(g.call('s1','lmsSubmit',{id,answers:{}}));
+  const r=g.ok('s1','lmsSubmit',{id,answers:fill(p.questions,{mcq:1,tf:1})}); A.equal(r.sub.grade,3); A.equal(g.ok('s1','lmsSubmit',{id,answers:fill(p.questions,{mcq:0})}).sub.grade,3); deny(g.call('s1','lmsSubmit',{id,answers:fill(p.questions,{mcq:1})}),'tries');
+  A.ok(!JSON.stringify(g.ok('s1','lmsAssignPaper',{id})).includes('"ans"')); const s=g.ok('t1','lmsSubs',{id}); A.equal(s.questions.length,3); const row=s.rows.find(x=>x.sub); A.equal(Object.keys(row.sub.answers).length,2);
+  const e=g.ok('t1','lmsAssignGet',{id}); A.equal(e.locked,true); const base={...e.item,questions:e.questions}; deny(g.call('t1','lmsAssignSave',{...base,questions:e.questions.slice(1)})); deny(g.call('t1','lmsAssignSave',{...base,kind:'file',max:5}));
+  base.questions[0].ans=0; g.ok('t1','lmsAssignSave',base); A.equal(g.ok('s1','lmsAssigns').items[0].sub.grade,1);
+  g.ok('t1','lmsAssignSave',{id,secs:e.item.secs,title:'من نسخة أقدم',due:e.item.due,max:99}); A.equal(g.ok('s1','lmsAssigns').items[0].max,5);
+  g.ok('t1','lmsGrade',{id:row.sub.id,giveBack:true,note:'أعد الحل'}); A.equal(g.ok('s1','lmsSubmit',{id,answers:fill(p.questions,{mcq:0,tf:1,multi:[2,0]})}).sub.grade,5);
+  g.clock.skew=2*DAY; const k=g.ok('s1','lmsAssignPaper',{id}); A.equal(k.key,true); A.equal(k.questions[0].ans,0); A.equal(k.questions[0].got,2); A.equal(g.ok('s2','lmsAssignPaper',{id}).key,false); });
+test('واجب الاختيارات: شروط الحفظ والتبديل بين النوعين',()=>{ const g=make(), o={kind:'quiz',questions:Q}; for(const b of [{questions:[]},{questions:[{type:'essay',text:'س',pts:1}]},{showKey:true,late:true}])A.throws(()=>assign(g,{...o,...b}));
+  const id=assign(g,o), e=g.ok('t1','lmsAssignGet',{id}); g.ok('t1','lmsAssignSave',{...e.item,kind:'file',max:20}); const i=g.ok('s1','lmsAssigns').items[0]; A.equal(i.kind,'file'); A.equal(i.max,20); A.equal(g.ok('t1','lmsAssignGet',{id}).questions.length,0); });
+test('تبويب من النسخة السابقة يتوسّع دون أن تتغيّر بياناته',()=>{ const g=make(), id=assign(g), sh=g.sheets['تعلم_الواجبات']; sh.r=sh.r.map(r=>r.slice(0,16)); sh.w=16; const s=g.ok('s1','lmsAssigns').items[0]; A.equal(s.id,id); A.equal(s.kind,'file'); A.equal(sh.r[0][19],'showKey'); assign(g,{kind:'quiz',questions:Q}); A.equal(g.ok('s1','lmsAssigns').items.length,2); });
