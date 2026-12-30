@@ -594,8 +594,27 @@ try{Object.assign(MT_CACHE,JSON.parse(LS.getItem('bla_mt_cache')||'{}'));}catch(
 let _mtSaveT=null;
 function mtSave(){ if(_mtSaveT)return; _mtSaveT=setTimeout(()=>{_mtSaveT=null;try{LS.setItem('bla_mt_cache',JSON.stringify(MT_CACHE));}catch(e){}},1200); }
 function isArabicText(s){ return /[؀-ۿ]/.test(s); }
+/* 🔒 خدمة الترجمة خارجية: لا يُرسل إليها اسم متدرب أو موظف ولا نصّ طلبٍ كتبه
+   صاحبه — تبقى كما هي بالعربية. كان الوضع الإنجليزي يرسل أسماء الكشف كاملة. */
+let _mtPriv=null,_mtPrivAt=0;
+function mtPrivate(text){
+  if(!_mtPriv||Date.now()-_mtPrivAt>5000){
+    _mtPrivAt=Date.now(); _mtPriv={names:new Set(),texts:new Set()};
+    const nm=v=>{ const w=String(v||'').trim().split(/\s+/); if(w.length>1)_mtPriv.names.add(w.slice(0,2).join(' ')); };
+    [students,graduates,trainersDB,adminsDB].forEach(l=>(l||[]).forEach(x=>{nm(x.name);nm(x.trainer);}));
+    [allCourses,courses].forEach(l=>(l||[]).forEach(x=>{nm(x.sname);nm(x.trainer);}));
+    (requests||[]).forEach(x=>{nm(x.sname);nm(x.targetName);nm(x.assignedTo);[x.details,x.notes].forEach(t=>{t=String(t||'').trim(); if(t.length>3)_mtPriv.texts.add(t);});});
+    (lessonPreps||[]).forEach(x=>nm(x.tname)); if(user)nm(user.name);
+  }
+  const t=String(text).replace(/\s+/g,' ').trim();
+  if(user&&t===String(user.name||'').trim().split(/\s+/)[0])return true;
+  for(const n of _mtPriv.names)if(t.indexOf(n)>-1)return true;
+  for(const x of _mtPriv.texts)if(t.indexOf(x)>-1||(t.length>12&&x.indexOf(t.replace(/…$/,''))>-1))return true;
+  return false;
+}
 async function mtFetch(text){
   if(MT_CACHE[text]!==undefined)return MT_CACHE[text];
+  if(mtPrivate(text))return null;
   // 1) Google (gtx) — جودة أعلى
   try{
     const r=await fetch('https://translate.googleapis.com/translate_a/single?client=gtx&sl=ar&tl=en&dt=t&q='+encodeURIComponent(text));
@@ -642,6 +661,13 @@ async function mtProcess(){
   }
 }
 function handleTextNode(node){
+  const par=node.parentElement;
+  if(par){
+    /* ما في الحقول بيانات لا واجهة: ترجمة نصّ الحقل أو قيمة الخيار كانت تُحفظ
+       في الشيت بالإنجليزية بدل العربية. */
+    if(par.closest('textarea,script,style,[contenteditable="true"],[data-notx]'))return;
+    if(par.tagName==='OPTION'&&!par.hasAttribute('value'))par.setAttribute('value',node.textContent.trim());
+  }
   const raw=node.textContent;const txt=raw.trim();
   if(!txt)return;
   const tr=txText(txt);

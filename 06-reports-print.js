@@ -68,7 +68,7 @@ function showRepDetail(kind){
     showDetail('المدربون','👨‍🏫',html);
   }else if(kind==='deprived'){
     // تجميع بالشخص: كل متدرب بطاقة واحدة وبداخلها المواد التي تجاوز فيها 25%
-    const dep=allCourses.filter(c=>(parseFloat(c.abs)||0)>=25);
+    const dep=allCourses.filter(c=>isDeprived(c.abs));
     const nm=c=>{const st=students.find(s=>s.id===c.sid);return (st?st.name:(c.sname||c.name||c.sid));};
     const byStu=new Map();
     dep.forEach(c=>{
@@ -77,15 +77,15 @@ function showRepDetail(kind){
       byStu.get(sid).items.push(c);
     });
     let html=byStu.size
-      ? `<div class="alert aw"><span class="aicon">⚠️</span><b>${byStu.size} متدرب</b> لديهم غياب 25% أو أكثر (في ${dep.length} سجل مادة) — للمتابعة فقط ولا يوجد حرمان.</div>`
-      : '<div class="alert as"><span class="aicon">✅</span>لا يوجد متدربون بغياب مرتفع (25%+)</div>';
+      ? `<div class="alert aw"><span class="aicon">⚠️</span><b>${byStu.size} متدرب</b> لديهم غياب ${ACAD_CFG.absDeprive}% أو أكثر (في ${dep.length} سجل مادة) — للمتابعة فقط ولا يوجد حرمان.</div>`
+      : `<div class="alert as"><span class="aicon">✅</span>لا يوجد متدربون بغياب مرتفع (${ACAD_CFG.absDeprive}%+)</div>`;
     [...byStu.values()].forEach(S=>{
       html+=`<div class="ccard cc-y" style="margin-bottom:8px;cursor:pointer" onclick="document.getElementById('detailModal').remove();showStudentDetail('${jsq(S.sid)}')">
         <div style="display:flex;justify-content:space-between;align-items:center"><span style="font-weight:800;font-size:13.5px">👤 ${esc(S.name)}</span><span class="pill pr" style="font-size:10.5px">شعبة ${esc(S.grp||'—')} · ${S.items.length} ${S.items.length===1?'مادة':'مواد'}</span></div>
         <div style="font-size:11.5px;color:var(--muted);margin-top:5px">${S.items.map(c=>`${esc(c.course)} (<b style="color:var(--acc-r)">${Math.round(c.abs*10)/10}%</b>)`).join(' · ')}</div>
       </div>`;
     });
-    showDetail('متدربون بغياب مرتفع (25%+)','⚠️',html);
+    showDetail(`متدربون بغياب مرتفع (${ACAD_CFG.absDeprive}%+)`,'⚠️',html);
   }
 }
 // ترتيب المتدربين (نفس حساب الداشبورد) — للاستخدام في التفاصيل
@@ -330,9 +330,10 @@ function showTrainerStat(kind){
 }
 // تفاصيل بطاقات الطالب
 function showStudentStat(kind){
+  if(['gpa','avg','done'].includes(kind)&&gradesHiddenNow()){showToast('🔒 الدرجات تظهر فور إعلانها','i');return;}
   if(kind==='gpa'){
     let html='<div style="font-size:13px;color:var(--muted);margin-bottom:10px">معدّل كل مقرر (من 5):</div>';
-    courses.filter(c=>c.pct>0).forEach(c=>{const g=gradeToGPA(c.pct);html+=detailRow(c.course,g.toFixed(2),gpaColor(g));});
+    completedCourses(courses).forEach(c=>{const g=gradeToGPA(c.pct);html+=detailRow(c.course,g.toFixed(2),gpaColor(g));});
     showDetail('المعدّل التراكمي','🏆',html);
   }else if(kind==='avg'){
     let html='<div style="font-size:13px;color:var(--muted);margin-bottom:10px">درجاتك:</div>';
@@ -367,7 +368,7 @@ function printAcademicReport(){
     const gc=allCourses.filter(c=>gs.map(s=>s.id).includes(c.sid));
     const a=avgScoredNum(gc);
     const pass=gc.length?Math.round(gc.filter(isPass).length/gc.length*100):0;
-    return `<tr><td>الشعبة ${g}</td><td>${gs.length}</td><td>${a}%</td><td>${pass}%</td><td>${gc.filter(c=>c.abs>=25).length}</td></tr>`;
+    return `<tr><td>الشعبة ${g}</td><td>${gs.length}</td><td>${a}%</td><td>${pass}%</td><td>${gc.filter(c=>isDeprived(c.abs)).length}</td></tr>`;
   }).join('');
   const trRows=trainers.map(t=>{
     const tc=allCourses.filter(c=>c.trainer===t);
@@ -404,7 +405,7 @@ function printAcademicReport(){
     <div class="kpi"><div class="n">${allCourses.filter(c=>c.pct>=80).length}</div><div class="l">مقرر مكتمل</div></div>
   </div>
   <div class="sec-title">أداء الشعب</div>
-  <table><thead><tr><th>الشعبة</th><th>عدد المتدربين</th><th>متوسط الدرجات</th><th>نسبة النجاح</th><th>غياب 25%+</th></tr></thead><tbody>${secRows}</tbody></table>
+  <table><thead><tr><th>الشعبة</th><th>عدد المتدربين</th><th>متوسط الدرجات</th><th>نسبة النجاح</th><th>غياب ${ACAD_CFG.absDeprive}%+</th></tr></thead><tbody>${secRows}</tbody></table>
   <div class="sec-title">أداء المدربين</div>
   <table><thead><tr><th>المدرب</th><th>المتدربون</th><th>المقررات</th><th>متوسط الدرجات</th><th>اشعارات</th></tr></thead><tbody>${trRows}</tbody></table>
   </body></html>`;
@@ -455,14 +456,15 @@ function openReport(html){
 function absBadge(pct){
   const raw=Math.max(0,parseFloat(pct)||0);
   const p=Math.round(raw*10)/10; // لا نحوّل 24.5 إلى «25%» ثم نرفع مستوى التنبيه خطأً
-  if(raw>=25)return `<span class="badge b-r">${p}% غياب مرتفع</span>`;
-  if(raw>=20)return `<span class="badge b-y">${p}% إنذار ثانٍ</span>`;
-  if(raw>=10)return `<span class="badge b-y">${p}% إنذار أول</span>`;
+  const k=absLevel(raw).key;
+  if(k==='deprived')return `<span class="badge b-r">${p}% غياب مرتفع</span>`;
+  if(k==='warn2')return `<span class="badge b-y">${p}% إنذار ثانٍ</span>`;
+  if(k==='warn1')return `<span class="badge b-y">${p}% إنذار أول</span>`;
   return `<span class="badge b-g">${p}%</span>`;
 }
 
 // ===== إنذارات الغياب: خطاب رسمي + إرسال بالإيميل =====
-// المقررات الحالية ذات الغياب المرتفع (≥10%) لمتدرب معيّن
+// المقررات الحالية ذات الغياب المرتفع (≥${ACAD_CFG.absWarn1}%) لمتدرب معيّن
 function highAbsCourses(sid){
   const k=sidKey({sid});
   return allCourses.filter(c=>sidKey(c)===k && isActive(c.status) && (parseFloat(c.abs)||0)>=10)
@@ -563,12 +565,12 @@ function buildWarningLetter(sid){
     <div class="to">المكرم المتدرب / ${esc(st.name||'.....................')} &nbsp; المحترم</div>
     <p style="color:#555;margin-top:-8px;font-size:13.5px">${st.grp?`الشعبة: ${esc(st.grp)}`:''}${(st.id||st.sid)?` &nbsp;·&nbsp; الرقم التدريبي: ${st.id||st.sid}`:''}${st.spec?` &nbsp;·&nbsp; ${esc(st.spec)}`:''}</p>
     <p>السلام عليكم ورحمة الله وبركاته،،</p>
-    <p>يفيد معهد المعرفة والإبداع العالي للتدريب بأنه وفقاً لسجلات الحضور والغياب، فقد بلغت نسبة غيابك في المقررات التالية الحدود الموضحة أدناه، وذلك حسب لائحة الحضور والغياب المعتمدة (10% إنذار أول · 20% إنذار ثانٍ · 25% تنبيه غياب مرتفع):</p>
+    <p>يفيد معهد المعرفة والإبداع العالي للتدريب بأنه وفقاً لسجلات الحضور والغياب، فقد بلغت نسبة غيابك في المقررات التالية الحدود الموضحة أدناه، وذلك حسب لائحة الحضور والغياب المعتمدة (${ACAD_CFG.absWarn1}% إنذار أول · ${ACAD_CFG.absWarn2}% إنذار ثانٍ · ${ACAD_CFG.absDeprive}% تنبيه غياب مرتفع):</p>
     <table>
       <thead><tr><th>المقرر</th><th>المدرب</th><th>نسبة الغياب والمستوى</th></tr></thead>
       <tbody>${rows||'<tr><td colspan="3">لا يوجد غياب مرتفع</td></tr>'}</tbody>
     </table>
-    <p>وعليه نأمل منك تدارك الأمر والانتظام في الحضور، علماً بأنه عند بلوغ نسبة الغياب <b style="color:var(--acc-r)">25%</b> في أي مقرر يظهر تنبيه غياب مرتفع للمتابعة، ولا يؤثر ذلك على الرصد أو احتساب الدرجة، ولك تقديم الأعذار الرسمية عبر المنصة إن وُجدت.</p>
+    <p>وعليه نأمل منك تدارك الأمر والانتظام في الحضور، علماً بأنه عند بلوغ نسبة الغياب <b style="color:var(--acc-r)">${ACAD_CFG.absDeprive}%</b> في أي مقرر يظهر تنبيه غياب مرتفع للمتابعة، ولا يؤثر ذلك على الرصد أو احتساب الدرجة، ولك تقديم الأعذار الرسمية عبر المنصة إن وُجدت.</p>
     <div class="closing">وهذه إفادة منا بذلك ،،</div>
     <div class="signs">
       <div class="sign"><div class="role">المشرف الأكاديمي</div><div class="stamp">التوقيع</div></div>
@@ -665,7 +667,7 @@ function printAllWarnings(){
   }).join('');
   const kpis=`<div class="kpis">
     <div class="kpi"><div class="n">${list.length}</div><div class="l">متدرب لديه إنذار</div></div>
-    <div class="kpi"><div class="n">${list.filter(x=>x.courses.some(c=>(parseFloat(c.abs)||0)>=25)).length}</div><div class="l">غياب مرتفع (25%+) — درجاتهم محسوبة</div></div>
+    <div class="kpi"><div class="n">${list.filter(x=>x.courses.some(c=>isDeprived(c.abs))).length}</div><div class="l">غياب مرتفع (${ACAD_CFG.absDeprive}%+) — درجاتهم محسوبة</div></div>
     <div class="kpi"><div class="n">${list.reduce((a,x)=>a+x.courses.length,0)}</div><div class="l">إجمالي حالات الغياب</div></div>
   </div>`;
   openReport(reportShell('كشف إنذارات الغياب','كشف إنذارات الغياب للمقررات الحالية',kpis+blocks));
@@ -684,12 +686,12 @@ function buildAllWarningLetters(){
       <div class="to">المكرم المتدرب / ${esc(s.name||'.....................')} &nbsp; المحترم</div>
       <p style="color:#555;margin-top:-8px;font-size:13.5px">${s.grp?`الشعبة: ${esc(s.grp)}`:''}${(s.id||s.sid)?` &nbsp;·&nbsp; الرقم التدريبي: ${s.id||s.sid}`:''}${s.spec?` &nbsp;·&nbsp; ${esc(s.spec)}`:''}</p>
       <p>السلام عليكم ورحمة الله وبركاته،،</p>
-      <p>يفيد معهد المعرفة والإبداع العالي للتدريب بأنه وفقاً لسجلات الحضور والغياب، فقد بلغت نسبة غيابك في المقررات التالية الحدود الموضحة أدناه، وذلك حسب لائحة الحضور والغياب المعتمدة (10% إنذار أول · 20% إنذار ثانٍ · 25% تنبيه غياب مرتفع):</p>
+      <p>يفيد معهد المعرفة والإبداع العالي للتدريب بأنه وفقاً لسجلات الحضور والغياب، فقد بلغت نسبة غيابك في المقررات التالية الحدود الموضحة أدناه، وذلك حسب لائحة الحضور والغياب المعتمدة (${ACAD_CFG.absWarn1}% إنذار أول · ${ACAD_CFG.absWarn2}% إنذار ثانٍ · ${ACAD_CFG.absDeprive}% تنبيه غياب مرتفع):</p>
       <table>
         <thead><tr><th>المقرر</th><th>المدرب</th><th>نسبة الغياب والمستوى</th></tr></thead>
         <tbody>${rows||'<tr><td colspan="3">لا يوجد غياب مرتفع</td></tr>'}</tbody>
       </table>
-      <p>وعليه نأمل منك تدارك الأمر والانتظام في الحضور، علماً بأنه عند بلوغ نسبة الغياب <b style="color:var(--acc-r)">25%</b> في أي مقرر يظهر تنبيه غياب مرتفع للمتابعة، ولا يؤثر ذلك على الرصد أو احتساب الدرجة، ولك تقديم الأعذار الرسمية عبر المنصة إن وُجدت.</p>
+      <p>وعليه نأمل منك تدارك الأمر والانتظام في الحضور، علماً بأنه عند بلوغ نسبة الغياب <b style="color:var(--acc-r)">${ACAD_CFG.absDeprive}%</b> في أي مقرر يظهر تنبيه غياب مرتفع للمتابعة، ولا يؤثر ذلك على الرصد أو احتساب الدرجة، ولك تقديم الأعذار الرسمية عبر المنصة إن وُجدت.</p>
       <div class="closing">وهذه إفادة منا بذلك ،،</div>
       <div class="signs">
         <div class="sign"><div class="role">المشرف الأكاديمي</div><div class="stamp">التوقيع</div></div>
@@ -748,23 +750,23 @@ window.sendWarningEmail=sendWarningEmail;window.sendAllWarningEmails=sendAllWarn
 // ===== 1) تقرير الغياب الشامل =====
 function printAbsenceReport(){
   const grps=[...new Set(students.map(s=>s.grp))].filter(Boolean).sort();
-  const deprived=allCourses.filter(c=>c.abs>=25);
-  const warn2=allCourses.filter(c=>c.abs>=20&&c.abs<25);
-  const warn1=allCourses.filter(c=>c.abs>=10&&c.abs<20);
+  const deprived=allCourses.filter(c=>isDeprived(c.abs));
+  const warn2=allCourses.filter(c=>absLevel(c.abs).key==='warn2');
+  const warn1=allCourses.filter(c=>absLevel(c.abs).key==='warn1');
   let body=`<div class="kpis">
     <div class="kpi"><div class="n">${students.length}</div><div class="l">إجمالي المتدربين</div></div>
-    <div class="kpi"><div class="n" style="color:var(--acc-r)">${deprived.length}</div><div class="l">غياب مرتفع (≥25%) — بلا حرمان</div></div>
-    <div class="kpi"><div class="n" style="color:var(--acc-y)">${warn2.length}</div><div class="l">إنذار ثانٍ (≥20%)</div></div>
-    <div class="kpi"><div class="n" style="color:var(--acc-y)">${warn1.length}</div><div class="l">إنذار أول (≥10%)</div></div>
+    <div class="kpi"><div class="n" style="color:var(--acc-r)">${deprived.length}</div><div class="l">غياب مرتفع (≥${ACAD_CFG.absDeprive}%) — بلا حرمان</div></div>
+    <div class="kpi"><div class="n" style="color:var(--acc-y)">${warn2.length}</div><div class="l">إنذار ثانٍ (≥${ACAD_CFG.absWarn2}%)</div></div>
+    <div class="kpi"><div class="n" style="color:var(--acc-y)">${warn1.length}</div><div class="l">إنذار أول (≥${ACAD_CFG.absWarn1}%)</div></div>
   </div>`;
   grps.forEach(g=>{
     const gs=uniqStudents(students.filter(s=>s.grp===g));
     if(!gs.length)return;
     const rows=gs.map(s=>{
-      const sc=allCourses.filter(c=>c.sid===s.id&&isActive(c.status));
+      const sc=allCourses.filter(c=>c.sid===(s.sid||s.id)&&isActive(c.status));
       const maxAbs=sc.length?Math.max(...sc.map(c=>c.abs)):0;
       const worst=sc.find(c=>c.abs===maxAbs);
-      return `<tr><td>${s.sid}</td><td style="text-align:right">${esc(s.name)}</td><td>${absBadge(maxAbs)}</td><td>${worst?worst.course:'—'}</td><td>${sc.length}</td></tr>`;
+      return `<tr><td>${esc(s.sid||s.id)}</td><td style="text-align:right">${esc(s.name)}</td><td>${absBadge(maxAbs)}</td><td>${worst&&maxAbs>0?esc(worst.course):'—'}</td><td>${sc.length}</td></tr>`;
     }).join('');
     body+=`<div class="grp-block"><div class="sec-title">📋 الشعبة ${g} (${gs.length} متدرب)</div>
     <table><thead><tr><th>الرقم</th><th>الاسم</th><th>أعلى نسبة غياب</th><th>في مادة</th><th>عدد المواد</th></tr></thead><tbody>${rows}</tbody></table></div>`;
@@ -1099,7 +1101,7 @@ function csSummary(){
   const grps=new Set(recs.map(c=>String(c.grp||'')).filter(Boolean));
   const sids=new Set(recs.map(c=>String(c.sid)));
   const crs=new Set(recs.map(c=>normCode(c.code)).filter(Boolean));
-  const dep=recs.filter(c=>(parseFloat(c.abs)||0)>=25).length;
+  const dep=recs.filter(c=>isDeprived(c.abs)).length;
   if(!recs.length){ el.className='dlg-sum warn'; el.textContent='⚠️ ما فيه سجلات بهذا الاختيار'; return; }
   el.className='dlg-sum';
   el.innerHTML=`<b>${grps.size}</b> شعبة · <b>${sids.size}</b> متدرب · <b>${crs.size}</b> مادة · <b>${recs.length}</b> سجل`
@@ -1191,7 +1193,7 @@ async function printControlSheet(half,onlyGrp){
         courses.forEach(co=>{
           const c=gRecs.find(x=>String(x.sid)===st.id&&normCode(x.code)===normCode(co.code));
           if(!c)return;
-          if((parseFloat(c.abs)||0)>=25)o.dep++; // تنبيه فقط؛ تُستكمل الدرجة طبيعياً
+          if(isDeprived(c.abs))o.dep++; // تنبيه فقط؛ تُستكمل الدرجة طبيعياً
           const cats=co.cats||[];
           let total='';
           if(cats.length){
@@ -1268,7 +1270,7 @@ async function printControlSheet(half,onlyGrp){
         <span>متوسط الشعبة: <b>${ST.cnt?Math.round(ST.sum/ST.cnt):0}%</b></span>
         <span>نتائج ناجحة: <b>${ST.pass}</b></span>
         <span>نتائج راسبة: <b>${ST.fail}</b></span>
-        <span>غياب مرتفع (25%+): <b>${ST.dep}</b> — بلا أثر على الدرجة</span>
+        <span>غياب مرتفع (${ACAD_CFG.absDeprive}%+): <b>${ST.dep}</b> — بلا أثر على الدرجة</span>
         <span>لم تُرصد: <b>${ST.miss}</b></span>
         <span style="color:#7a8aa0">من ${gs.length} متدرب × ${nAllCourses} مادة${nChunks>1?' (إحصاء الشعبة كاملةً)':''}</span>
       </div>
@@ -1444,10 +1446,10 @@ function printGradesReport(){
         const st=students.find(s=>s.id===c.sid);
         const grade=Math.round(c.pct);
         const cls=grade>=60?'ok':(grade>0?'danger':'');
-        return `<tr><td>${c.sid}</td><td style="text-align:right">${st?st.name:c.sname||''}</td><td class="${cls}">${grade}%</td><td>${esc(c.letter||'—')}</td><td>${grade>=60?'ناجح':(grade>0?'راسب':'—')}</td></tr>`;
+        return `<tr><td>${c.sid}</td><td style="text-align:right">${esc(st?st.name:c.sname||'')}</td><td class="${cls}">${grade}%</td><td>${esc(c.letter||'—')}</td><td>${grade>=60?'ناجح':(grade>0?'راسب':'—')}</td></tr>`;
       }).join('');
       const avg=avgPct(uniq);
-      body+=`<div class="grp-block" style="margin-bottom:14px"><div style="font-weight:700;color:#0a2348;padding:6px 0">📚 ${course} <span style="font-size:11px;color:#5a6b85">(متوسط: ${avg}%)</span></div>
+      body+=`<div class="grp-block" style="margin-bottom:14px"><div style="font-weight:700;color:#0a2348;padding:6px 0">📚 ${esc(course)} <span style="font-size:11px;color:#5a6b85">(متوسط: ${avg}%)</span></div>
       <table><thead><tr><th>الرقم</th><th>الاسم</th><th>الدرجة</th><th>التقدير</th><th>الحالة</th></tr></thead><tbody>${rows}</tbody></table></div>`;
     });
   });
@@ -1550,7 +1552,7 @@ function showStudentDetail(sid){
         ${st.cert&&st.cert.startsWith('http')?`
         <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:10px">
           <a href="${escUrl(st.cert)}" target="_blank" class="btn btn-g btn-sm" style="text-decoration:none;flex:1;text-align:center">🔗 فتح الشهادة</a>
-          <button class="btn btn-b btn-sm" onclick="navigator.clipboard.writeText('${jsq(st.cert)}').then(()=>showToast('تم نسخ الرابط','s'))" style="flex:1">📋 نسخ الرابط</button>
+          <button class="btn btn-b btn-sm" onclick="copyText_('${jsq(st.cert)}','تم نسخ الرابط')" style="flex:1">📋 نسخ الرابط</button>
         </div>
         <div title="${escAttr(st.cert)}" style="padding:9px 12px;background:var(--card2-soft);border-radius:8px;font-size:11.5px;color:var(--muted);direction:ltr;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(st.cert)}</div>
         `:''}

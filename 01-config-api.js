@@ -166,8 +166,8 @@ function apiUrlCopyLine(){
   const target=typed||customApiUrl()||SCRIPT_URL_FALLBACK;
   if(!APPS_SCRIPT_RE.test(target)){ apiUrlErr('رابط غير صالح — يجب أن يبدأ بـ https://script.google.com/macros/s/ وينتهي بـ /exec'); return; }
   const line="const SCRIPT_URL_FALLBACK='"+target+"';";
-  try{ navigator.clipboard.writeText(line); showToast('✅ تم نسخ سطر SCRIPT_URL_FALLBACK — الصقه في Index.html','s'); }
-  catch(_){ prompt('انسخ السطر التالي وضعه في Index.html:', line); }
+  copyText_(line,'✅ تم نسخ سطر SCRIPT_URL_FALLBACK — الصقه في Index.html')
+    .then(ok=>{ if(!ok)prompt('انسخ السطر التالي وضعه في Index.html:', line); });
 }
 /* إشعار الرابط المخصّص لم يعد على شاشة الدخول: مكانه صفحة الصيانة
    حيث يراه الإداري وحده، فلا تُعلَن إعداداتُ الجهاز لكل من يدخل. */
@@ -278,7 +278,7 @@ async function uploadOne(file){
 }
 // هل الخبر ضمن نافذة العرض الآن؟ (للعرض عند الإداري الذي يستلم كل الأخبار)
 function newsIsLive(nw){
-  const today=new Date().toISOString().slice(0,10);
+  const today=todayISO();
   if(nw.startDate && nw.startDate>today) return false;
   if(nw.endDate && nw.endDate<today) return false;
   return true;
@@ -302,7 +302,7 @@ function newsCardHTML(nw,isAdmin){
   if(isAdmin){
     const audLbl={'الكل':'👁️ الكل','متدرب':'🎓 المتدربون','مدرب':'👨‍🏫 المدربون','إداري':'🛡️ الإداريون'}[nw.audience]||('👁️ '+esc(nw.audience));
     const secLbl=nw.grp?` · شعبة ${esc(nw.grp)}`:'';
-    const today=new Date().toISOString().slice(0,10);
+    const today=todayISO();
     let st='🟢 معروض الآن',stc='var(--acc-g)';
     if(nw.startDate&&nw.startDate>today){st='🕒 مجدول ('+esc(nw.startDate)+')';stc='#f4a261';}
     else if(nw.endDate&&nw.endDate<today){st='⚪ منتهٍ';stc='#95a5a6';}
@@ -1276,6 +1276,7 @@ const BOOT_TTL=90*1000;                     // حمولة الإقلاع صال�
 let REQ_FLOW_FROM_BOOT=false;
 function setBootPayload(bp){
   if(!bp||!bp.sheets){ BOOT_SHEETS=null; return false; }
+  if(bp.idem)SERVER_IDEM=true;
   BOOT_SHEETS=bp.sheets; BOOT_AT=Date.now();
   if(bp.flow&&bp.flow.cats)REQ_FLOW=cleanRequestFlow(bp.flow);
   if(bp.termLocks)TERM_LOCKS=bp.termLocks;
@@ -1313,25 +1314,131 @@ function bootTake(tab){
 }
 /* نداء إقلاع واحد ثم تحميل الدور من الذاكرة — يُستعمل عند استرجاع الجلسة
    والتحديث بالخلفية، فيصير التحديث رحلة واحدة بدل خمس عشرة. */
+const SESSION_ERR_RE_=/invalid_token|unauthori[sz]ed|no_token|token_expired|session_expired/i;
+/* 🔄 قراءة واحدة مشتركة. بعد كل عملية كانت الصفحة تطلب ١٥ تبويباً كلٌّ على
+   حدة، ومعها التحديث التلقائي يطلبها مرة ثانية: ثلاثون طلباً متزامناً على
+   Apps Script (حدّه ٣٠) فيتأخر بعضها ويفشل، فلا يظهر ما حُفظ ويُقال «تعذّر
+   الاتصال». الآن طلب واحد يحمل كل شيء، ومن يطلب أثناءه ينتظر نتيجته. */
+let _bootP=null, _loadedEpoch=-1, _dataVer=0, _paintVer=0, _lastSig='';
 async function bootThenLoad(opts){
+  if(!_bootP||_bootP.ep!==_sheetEpoch||_bootP.tok!==SESSION.token){
+    const o={ep:_sheetEpoch,tok:SESSION.token};
+    o.p=bootLoadCore_().finally(()=>{ if(_bootP===o)_bootP=null; });
+    _bootP=o;
+  }
+  try{ return await _bootP.p; }
+  catch(e){
+    const m=String(e&&e.message||'');
+    if((opts&&opts.requireBoot)||m==='session'||m==='stale')throw e;
+    return loadRole_();                      // الخادم بلا «boot» ⇒ تبويباً تبويباً
+  }
+}
+function loadRole_(){ return (role==='s')?loadStudent_():(role==='t')?loadTrainer_():loadAdmin_(); }
+// حمولة الدخول موجودة ⇒ منها مباشرة، وإلا فطلب واحد
+function reload_(fn){ return BOOT_SHEETS?fn():bootThenLoad(); }
+function loadStudent(){ return reload_(loadStudent_); }
+function loadTrainer(){ return reload_(loadTrainer_); }
+function loadAdmin(){ return reload_(loadAdmin_); }
+// بصمة المحمَّل: يعرف بها التحديث هل الشاشة ما زالت تعرض الأقدم
+function noteLoaded_(ep){
+  _loadedEpoch=ep; window._lastSyncAt=Date.now();
+  const s=dataSig_(); if(s!==_lastSig){ _lastSig=s; _dataVer++; }
+}
+function markPainted_(){ _paintVer=_dataVer; }
+async function bootLoadCore_(){
   let bootOk=false, bootErr='';
+  const tok=SESSION.token;
+  let ep=_sheetEpoch;
   try{
     // الإقلاع قد يوقظ الشيت ويقرأ تبويبات الدور كلها؛ 25 ثانية كانت تقطعه
     // ثم تبدأ الواجهة طلبات منفصلة، فيتضاعف الانتظار وتظهر رسالة التحميل العامة.
-    const d=await jsonpTo(AUTH_URL,{action:'boot',token:SESSION.token},60000);
+    const ask=()=>jsonpTo(AUTH_URL,{action:'boot',token:SESSION.token},60000);
+    let d;
+    try{ d=await ask(); }
+    catch(e){                                // انقطاع لحظي ⇒ محاولة ثانية قبل إعلان الفشل
+      if(!/network/i.test(String(e&&e.message))||SESSION.token!==tok)throw e;
+      await new Promise(r=>setTimeout(r,1200)); d=await ask();
+    }
+    if(d&&d.error==='read_failed'){ await new Promise(r=>setTimeout(r,1500)); d=await ask(); }   // تعثّر الشيت لحظياً
+    /* حُفظ شيء والقراءة في الطريق ⇒ الحمولة أقدم من الحفظ. نطلبها مرة ثانية
+       بدل أن تعود الشاشة لحظياً إلى ما قبل الحفظ. */
+    if(d&&d.ok&&ep!==_sheetEpoch&&SESSION.token===tok){ ep=_sheetEpoch; d=await ask(); }
+    if(SESSION.token!==tok) throw new Error('stale');       // خرج أو بدّل حسابه أثناء القراءة
     if(d&&d.ok){ setBootPayload(d); bootOk=true; }
-    else bootErr=String((d&&(d.msg||d.error))||'boot-failed');
-  }catch(e){ bootErr=String(e&&e.message||'network'); }
+    else bootErr=String((d&&(d.error||d.msg))||'boot-failed');
+  }catch(e){ if(e&&e.message==='stale')throw e; bootErr=String(e&&e.message||'network'); }
+  // 🔒 الجلسة انتهت: لا فائدة من أي قراءة بعدها — يُعاد للدخول برسالة واضحة
+  if(!bootOk&&SESSION_ERR_RE_.test(bootErr)) throw new Error('session');
   if(bootErr)console.warn('[boot]',bootErr);
   /* ⚠️ إن فشل نداء الإقلاع ونحن نعرض نسخة محفوظة، فلا نُشغّل محمّلات الدور:
      ستقرأ من الشبكة ورقة ورقة، وغالباً تفشل كلها فتُرجع قوائم فارغة، ثم
      يحفظها saveDataSnapshot فوق النسخة الجيدة — فتبقى الشاشة فاضية حتى
      بعد رجوع الشبكة. نتوقّف هنا ونُبقي المعروض كما هو. */
-  if(!bootOk && opts && opts.requireBoot) throw new Error('boot-failed');
-  return (role==='s')?loadStudent():(role==='t')?loadTrainer():loadAdmin();
+  if(!bootOk) throw new Error('boot-failed');
+  const res=await loadRole_();
+  noteLoaded_(ep);
+  window._fromSnap=false;                 // المعروض الآن من الخادم لا من نسخة الجهاز
+  return res;
 }
 const _sheetMemCache=new Map(), _sheetInFlight=new Map();
+/* آخر قراءة ناجحة لكل تبويب: انقطاع لحظي في تبويب واحد كان يُرجع قائمة
+   فارغة فيختفي الجدول أو الطلبات من الشاشة وهي سليمة في الشيت. */
+const _sheetLastGood=new Map();
+let _sheetEpoch=0;                        // يزيد مع كل كتابة: قراءةٌ بدأت قبلها لا تُخزَّن
 const SHEET_MEM_TTL=45000;
+/* 🧹 كل كتابة — من أي زر وبأي قناة — تُبطل ما قرأناه قبلها. كان الإبطال في
+   callWrite وحدها، فمن حذف مقرراً أو حساباً عبر مسار آخر رآه يرجع من الذاكرة. */
+function dropReadCaches_(){
+  _sheetEpoch++;
+  _sheetMemCache.clear(); _sheetInFlight.clear();
+  BOOT_SHEETS=null; BOOT_AT=0;
+  try{ staffCache=null; }catch(e){}
+}
+const READ_ACTIONS_=new Set(['login','boot','getSheet','ping','staffList','getReqFlow','aiStatus','aiAsk','aiPing',
+  'getMailCfg','auditTail','perfProbe','sendOTP','verifyOTP','roleSwitch','systemStats','version']);
+/* كتابات تُحدِّث بالمفتاح ⇒ إعادة إرسالها آمنة. ما عداها قد يتكرّر لو أُعيد
+   بعد انتهاء المهلة، لأن الخادم ربما نفّذه وتأخّر ردّه فقط. */
+const IDEMPOTENT_=new Set(['saveDailyAbsence','saveAttendance','saveGrades','saveDetailGrades','saveSchedule','saveRubric',
+  'setSetting','changePassword','updateCourse','saveSpecs','setUserPhoto','setCertUrl','addDelegation','updateDelegation',
+  'deleteCourse','deleteUser','deleteNews','deleteAttachment','deleteLessonPrep','deleteDailyAbsence','saveReqFlow',
+  'saveMailCfg','updateUser','saveTermClosure','saveCoTrainers','manageDailyTrigger','manageAutoTrigger']);
+function isWriteAct_(params){
+  const a=params&&params.action;
+  if(!a||READ_ACTIONS_.has(a)||/^get|^list/.test(a))return false;
+  if(params.dryRun||params.dry)return false;                       // معاينة لا تكتب
+  return !/"dry(Run)?":(true|"1")/.test(String(params.data||''));
+}
+/* 🔁 رقم لكل عملية يُرسل معها. الخادم الجديد (idem) ينفّذ الرقم مرة واحدة ويعيد
+   النتيجة نفسها إن وصله ثانية ⇒ أي حفظ تأخّر ردّه يُعاد بأمان بلا تكرار. */
+let SERVER_IDEM=false;
+function newReqId_(){ return 'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,12)+(newReqId_.n=(newReqId_.n||0)+1); }
+function withReqId_(p){ return isWriteAct_(p)&&!p.reqId?Object.assign({},p,{reqId:newReqId_()}):p; }
+function onceSafe_(p){ return SERVER_IDEM&&!!p.reqId&&p.action!=='uploadFile'; }
+const _lateWrites_=new Map();             // فعلٌ انتهت مهلته قبل أن يصل ردّه
+function guardWrite_(params,p){
+  if(!isWriteAct_(params))return p;
+  const a=params.action;
+  dropReadCaches_();
+  window._writeInFlight=(window._writeInFlight||0)+1;
+  const end=()=>{ window._writeInFlight=Math.max(0,(window._writeInFlight||1)-1); dropReadCaches_(); };
+  return p.then(r=>{
+    end();
+    /* ✅ كل حفظ ناجح يتبعه تحديث للشاشة — من أي زر. كان هذا لمن يحفظ عبر
+       callWrite وحدها، فالحذف والتسجيل والجدول لا يظهر أثرها إلا بتحديث يدوي. */
+    if(r&&(r.status==='ok'||r.ok===true)&&!/^(uploadFile|send|notify)/.test(a)){
+      window._dirtySync=true; scheduleAutoRefresh_(750);
+    }
+    return r;
+  }, e=>{
+    end();
+    if(e&&/abort|timeout/i.test(String(e.name||'')+String(e.message||''))&&!IDEMPOTENT_.has(a)){
+      _lateWrites_.set(a,Date.now()); e.noRetry=true;
+      window._dirtySync=true; scheduleAutoRefresh_(1500);      // نقرأ من الخادم ليرى هل تمّت
+      try{ showToast('⏳ تأخّر ردّ الخادم وقد تكون العملية اكتملت — نحدّث البيانات الآن، تأكد قبل إعادتها','w'); }catch(_){}
+    }
+    throw e;
+  });
+}
 function clearSheetMemCache(prefix){
   if(!prefix){_sheetMemCache.clear();return;}
   for(const k of _sheetMemCache.keys()){if(k.startsWith(prefix))_sheetMemCache.delete(k);}
@@ -1341,26 +1448,35 @@ async function fetchSheet(range, opts){
   const key=String(range||'').trim();
   const tab=key.split('!')[0].trim();
   const pre=bootTake(tab);
-  if(pre){_sheetMemCache.set(key,{t:Date.now(),v:pre});return pre;}
+  if(pre){_sheetMemCache.set(key,{t:Date.now(),v:pre});_sheetLastGood.set(key,pre);return pre;}
   if(!opts.fresh){
     const hit=_sheetMemCache.get(key);
     if(hit&&(Date.now()-hit.t)<SHEET_MEM_TTL) return hit.v;
     if(_sheetInFlight.has(key)) return _sheetInFlight.get(key);
   }
+  const ep=_sheetEpoch, tok=SESSION.token;
   const p=(async()=>{
     try{
       const d=await callServer(AUTH_URL,{action:'getSheet',range:range,token:SESSION.token});
-      if(d&&d.ok===false){ if(d.error==='invalid_token') throw new Error('session'); return []; }
+      if(d&&d.ok===false){ if(SESSION_ERR_RE_.test(String(d.error||d.msg||''))) throw new Error('session'); if(d.error==='read_failed')throw new Error('read_failed'); return []; }
       const vals=(d&&d.values)||[];
-      _sheetMemCache.set(key,{t:Date.now(),v:vals});
+      if(ep===_sheetEpoch)_sheetMemCache.set(key,{t:Date.now(),v:vals});
+      if(SESSION.token===tok)_sheetLastGood.set(key,vals);
       return vals;
-    }finally{_sheetInFlight.delete(key);}
+    }catch(e){
+      if(e&&e.message!=='session'&&SESSION.token===tok&&_sheetLastGood.has(key)){
+        console.warn('[sheet] آخر قراءة ناجحة لـ',key,e&&e.message);
+        return _sheetLastGood.get(key);
+      }
+      throw e;
+    }finally{ if(_sheetInFlight.get(key)===p)_sheetInFlight.delete(key); }
   })();
   _sheetInFlight.set(key,p);
   return p;
 }
 // ⚡ نظام كاش سريع: حفظ نسخة من البيانات محلياً للدخول الفوري في المرات القادمة
-const CACHE_KEY='bla_data_snap_v1';
+const CACHE_KEY='bla_data_snap_v2';
+try{ LS.removeItem('bla_data_snap_v1'); }catch(e){}   // النسخة القديمة كانت تحوي الرموز السرية
 const CACHE_TTL=6*3600*1000; // ٦ ساعات
 function saveDataSnapshot(){
   if(typeof requestIdleCallback==='function'&&!window._snapImmediate){requestIdleCallback(()=>{window._snapImmediate=true;try{saveDataSnapshot();}finally{window._snapImmediate=false;}},{timeout:400});return;}
@@ -1369,8 +1485,12 @@ function saveDataSnapshot(){
     //    وحفظناها، لصار الدخول القادم يعرض شاشة فاضية.
     const anyData=(students&&students.length)||(allCourses&&allCourses.length)||(typeof courses!=='undefined'&&courses&&courses.length);
     if(!anyData && LS.getItem(CACHE_KEY)) return;
+    if(!user)return;                            // خرج أثناء التحميل
+    const noPw=a=>(a||[]).map(x=>{ if(!x||!('pw' in x))return x; const y=Object.assign({},x); delete y.pw; return y; });
     const snap={t:Date.now(),role:role,uid:user&&user.id,
-      students, allCourses, catalog, trainersDB, adminsDB, graduates,
+      students:noPw(students), allCourses, catalog, trainersDB:noPw(trainersDB), adminsDB:noPw(adminsDB), graduates:noPw(graduates),
+      courses, news, attachments, specsDB, gradeDetails,
+      cfg:{acad:ACAD_CFG,inst:INST_CFG,auto:AUTO_CFG,flow:REQ_FLOW,locks:TERM_LOCKS,makeup:MAKEUP_MAX_HOURS,grel:GRADES_REL},
       absenceRows: (typeof absenceRows!=='undefined'?absenceRows:null),
       schedule:(typeof schedule!=='undefined'?schedule:null),
       rubrics:(typeof rubrics!=='undefined'?rubrics:null),
@@ -1392,7 +1512,17 @@ function loadDataSnapshot(){
     if(Date.now()-(s.t||0)>CACHE_TTL) return false;
     students=s.students||[]; allCourses=s.allCourses||[]; catalog=s.catalog||[];
     trainersDB=s.trainersDB||[]; adminsDB=s.adminsDB||[]; graduates=s.graduates||[];
-    if(s.absenceRows && typeof absenceRows!=='undefined'){ absenceRows=s.absenceRows; window._chStartMs=undefined; }
+    /* ⚠️ كانت هذه القوائم خارج النسخة، فيفتح المتدرب التطبيق ويقرأ «لا توجد
+       مقررات» ثوانيَ حتى يصل التحديث — وللأبد إن كان بلا إنترنت. */
+    courses=s.courses||[]; news=s.news||[]; attachments=s.attachments||[];
+    specsDB=s.specsDB||[]; gradeDetails=s.gradeDetails||[];
+    const g=s.cfg||{};
+    if(g.acad)setAcadCfg(g.acad); if(g.inst)setInstCfg(g.inst); if(g.auto)setAutoCfg(g.auto);
+    if(g.flow&&g.flow.cats)REQ_FLOW=cleanRequestFlow(g.flow);
+    if(g.locks)TERM_LOCKS=g.locks;
+    if(g.makeup!=null)MAKEUP_MAX_HOURS=Number(g.makeup)||0;
+    if(g.grel)setGradesRel(g.grel);
+    if(s.absenceRows && typeof absenceRows!=='undefined') buildAbsenceMaps(s.absenceRows);
     if(s.schedule    && typeof schedule    !=='undefined') schedule=s.schedule;
     if(s.rubrics     && typeof rubrics     !=='undefined') rubrics=s.rubrics;
     if(s.lessonPreps && typeof lessonPreps !=='undefined') lessonPreps=s.lessonPreps;
@@ -1401,6 +1531,7 @@ function loadDataSnapshot(){
     if(s.delegations && typeof delegations!=='undefined')  delegations=s.delegations;
     if(s.coTrainers  && typeof coTrainers !=='undefined')  coTrainers=s.coTrainers;
     if(s.depExceptions && typeof depExceptions!=='undefined') depExceptions=s.depExceptions;
+    window._fromSnap=true;                    // إلى أن يصل التحديث: لا تعديل حسابات بنسخة بلا رموز
     return true;
   }catch(e){ return false; }
 }
@@ -1437,15 +1568,40 @@ function enterFromSnapshot(){
   finishLogin();
   setTimeout(()=>{
     bootThenLoad({requireBoot:true})
-      .then(()=>{ try{ if(role==='s')buildStudentApp(); else if(role==='t')buildTrainerApp(); else buildAdminApp(); }catch(e){} })
+      .then(()=>{ afterBackgroundLoad_(); })
       .catch(e=>{
-        if(e&&e.message==='session'){ try{LS.removeItem('bla_token');}catch(_){} location.reload(); return; }
+        if(e&&e.message==='stale')return;
+        if(e&&e.message==='session'){ sessionExpired_(); return; }
         // فشل التحديث: البيانات المعروضة من النسخة المحفوظة — قُل له بدل أن يظن أنها حيّة
         try{ showToast('⚠️ تعذّر تحديث البيانات — المعروض من آخر نسخة محفوظة','w'); }catch(_){}
       });
   },60);
   return true;
 }
+
+/* بعد تحديث الخلفية: نُعيد رسم الصفحة التي هو عليها — كان البناء الكامل يرميه
+   إلى الرئيسية ويمسح ما كتبه لو سبق التحديثَ بلمسة. */
+function afterBackgroundLoad_(){
+  if(_loadedEpoch===_sheetEpoch)window._dirtySync=false; else if(window._dirtySync)scheduleAutoRefresh_(600);
+  if(isUserEditingOrModalOpen()){ window._pendingRepaint=true; return; }
+  window._pendingRepaint=false;
+  try{ repaintCurrentPageQuiet(); }catch(e){ console.warn('[repaint]',e&&e.message); }
+}
+/* 🔒 انتهت الجلسة على الخادم: خروج نظيف برسالة. وإن كان في يده كتابة لم تُحفظ
+   نُنبّهه ولا نمسحها — ينسخها ثم يخرج. */
+let _sessWarnAt=0;
+function sessionExpired_(){
+  if(!user)return;
+  if(hasUnsavedAny_()){
+    if(Date.now()-_sessWarnAt>60000){ _sessWarnAt=Date.now();
+      showToast('🔒 انتهت جلستك — انسخ ما كتبته ثم سجّل خروجاً ودخولاً ليُحفظ','e'); }
+    return;
+  }
+  doLogout();
+  const eb=document.getElementById('errBox');
+  if(eb){ eb.style.display='block'; eb.textContent='🔒 انتهت جلستك — سجّل الدخول مرة أخرى.'; }
+}
+window.sessionExpired_=sessionExpired_;
 
 /* ===== قناة Apps Script الداخلية =====
    داخل Index تُنقل الطلبات عبر google.script.run بدلاً من إرسالها من
@@ -1498,6 +1654,7 @@ let WRITE_POST_OK=false;      // هل نجحت كتابةٌ واحدة عبر PO
    صفحة دخول جوجل ويسقط بسبب CORS — بينما القراءة عبر <script> تنجح لأن
    المتصفح مسجَّلٌ أصلاً، فيبدو النظام سليماً والكتابة وحدها معطَّلة. */
 function writeFailHint(e){
+  if(navigator.onLine===false)return 'جهازك غير متصل بالإنترنت — ما كتبته باقٍ على الشاشة، أعد الحفظ عند رجوع الاتصال';
   const m=String((e&&e.message)||e||'').slice(0,60);
   if(/abort|timeout/i.test(m))return 'استغرق الإرسال وقتاً أطول من المعتاد — تأكد من اتصال الإنترنت وحاول مجدداً';
   if(/fetch|network|cors|typeerror|parse|http-(30[12]|40[13])/i.test(m)){
@@ -1514,25 +1671,42 @@ function _afterWriteResult(r, opts){
   if (r && (r.status === 'ok' || r.ok === true)){
     clearAllClientCaches();
     window._dirtySync = true;
+    if (opts && opts._sent) markSavedByPayload_(opts._sent);
     if (!(opts && opts.noAutoRefresh) && typeof scheduleAutoRefresh_ === 'function'){
       scheduleAutoRefresh_(opts && opts.refreshDelay != null ? opts.refreshDelay : 750);
     }
   }
   return r;
 }
+function isBusyReply_(r){
+  return !!(r&&r.status==='error'&&/\block(ed|ing)?\b|\bbusy\b|مشغول|simultaneous/i.test(String(r.msg||'')+' '+String(r.hint||'')));
+}
 async function callWrite(action, payload, opts){
   opts = opts || {};
+  if (opts.dry){                                // معاينة: تقرأ ولا تغيّر شيئاً ⇒ لا تحديث بعدها
+    const p=Object.assign({token:SESSION.token, action:action, dry:true}, payload);
+    try{ return await postJSONRead(SCRIPT_URL, p, 45000); }
+    catch(e){ return await jsonpCall({action:action, dry:'1', data:JSON.stringify(payload.records||payload)})
+      .catch(()=>({status:'error', msg:'تعذّر الاتصال بالخادم', hint:writeFailHint(e)})); }
+  }
   window._writeInFlight = (window._writeInFlight || 0) + 1;
   clearSheetMemCache();
-  const body = Object.assign({token:SESSION.token, action:action}, payload);
+  const body = withReqId_(Object.assign({token:SESSION.token, action:action}, payload));
+  opts = Object.assign({}, opts, {_sent:payload});
   let lastErr = null;
   try{
     try{
       const hasFile = !!(body.fileData || (Array.isArray(body.records) && body.records.some(x=>x&&x.fileData)));
-      const postMs = opts.postMs || (hasFile || action==='uploadFile' || action==='addRequest' ? 45000 : 12000);
+      const postMs = opts.postMs || (hasFile || action==='uploadFile' || action==='addRequest' ? 90000 : 45000);
       const r = await postJSONRead(SCRIPT_URL, body, postMs);
       if (r){ WRITE_POST_OK=true; document.getElementById('writeWarn')?.remove(); return _afterWriteResult(r, opts); }
-    }catch(e){ lastErr = e; }
+    }catch(e){
+      lastErr = e;
+      if (e && e.noRetry){                      // ربما نُفِّذ فعلاً — لا نرسله مرتين
+        window._dirtySync = true; scheduleAutoRefresh_(1500);
+        return {status:'error', msg:'timeout', hint:'تأخّر ردّ الخادم وقد يكون الحفظ تمّ — سنحدّث البيانات الآن، تأكد قبل إعادة الحفظ'};
+      }
+    }
     // الاحتياطي: الرابط محدود الطول، فالحمولة الطويلة تُرسَل على دفعات
     const recs = payload && payload.records;
     const data = JSON.stringify(recs || payload);
@@ -1542,7 +1716,7 @@ async function callWrite(action, payload, opts){
       return {status:'error', msg:'تعذّر الاتصال بالخادم', hint:writeFailHint(lastErr)};
     }
     try{
-      const jr = await (opts.jsonpMs ? jsonpTo(SCRIPT_URL, {token:SESSION.token, action:action, data:data}, opts.jsonpMs) : jsonpCall({action:action, data:data}));
+      const jr = await (opts.jsonpMs ? jsonpTo(SCRIPT_URL, {token:SESSION.token, action:action, data:data, reqId:body.reqId}, opts.jsonpMs) : jsonpCall({action:action, data:data, reqId:body.reqId}));
       return _afterWriteResult(jr, opts);
     }catch(e2){ return {status:'error', msg:'تعذّر الاتصال بالخادم', hint:writeFailHint(lastErr||e2)}; }
   }finally{
@@ -1577,20 +1751,27 @@ async function writeChunked(action, recs, lastErr){
 window.callWrite=callWrite; window.writeChunked=writeChunked; window.writeFailHint=writeFailHint;
 
 // ===== قراءة عامة: القناة الداخلية أولاً، وJSONP للنسخة الخارجية =====
-function jsonpCall(params){ return withRetry(()=>jsonpCallOnce(params),2); }
+function jsonpCall(params){ params=withReqId_(params); return withRetry(()=>jsonpCallOnce(params),2); }
 function jsonpCallOnce(params){
   params=Object.assign({token:SESSION.token},params);
-  return jsonpTo(SCRIPT_URL,params,15000);
+  const wr=isWriteAct_(params);
+  /* الكتابة نفسها انتهت مهلتها عبر POST قبل لحظات ⇒ قد تكون نُفِّذت.
+     إعادة إرسالها من هنا كانت تُسجّل المتدرب مرتين. */
+  if(wr&&!IDEMPOTENT_.has(params.action)&&Date.now()-(_lateWrites_.get(params.action)||0)<5000){
+    const e=new Error('timeout'); e.noRetry=true; return Promise.reject(e);
+  }
+  return jsonpTo(SCRIPT_URL,params,wr?45000:25000);
 }
 // 🤖 نداء الذكاء: مهلة أطول وبلا إعادة محاولة حتى لا نستهلك الحصة مرتين
 function jsonpAi(params,ms){
   params=Object.assign({token:SESSION.token},params);
   return jsonpTo(SCRIPT_URL,params,ms||60000);
 }
-function jsonpTo(url,params,ms){
+function jsonpTo(url,params,ms){ return guardWrite_(params,jsonpTo_(url,params,ms)); }
+function jsonpTo_(url,params,ms){
   if(hasNativeApi('nativeGet'))return nativeApiCall('nativeGet',params,ms||10000);
   return new Promise((resolve,reject)=>{
-    const cb='cb_'+Date.now()+'_'+Math.floor(Math.random()*1000);
+    const cb='cb_'+Date.now()+'_'+(jsonpTo.n=(jsonpTo.n||0)+1);
     // الافتراضي 10 ثوانٍ · الدخول يمررها أطول لأن أول طلب يوقظ خادم Apps Script
     // (إقلاع بارد) وقد يتأخر كثيراً على شبكة الجوال
     const timer=setTimeout(()=>{delete window[cb];document.getElementById('jsonp_'+cb)?.remove();reject(new Error('timeout'));},ms||10000);
@@ -1625,12 +1806,37 @@ async function withRetry(fn,tries){
   tries=tries||2; let last;
   for(let i=0;i<tries;i++){
     try{return await fn();}
-    catch(e){ last=e; if(i<tries-1) await new Promise(r=>setTimeout(r,450*(i+1))); }
+    catch(e){ last=e; if(e&&e.noRetry)break; if(i<tries-1) await new Promise(r=>setTimeout(r,450*(i+1))); }
   }
   throw last;
 }
 // إرسال POST يقرأ الرد (لتسجيل الدخول: الرمز يذهب في الـ body وليس في الرابط)
-async function postJSONRead(url,params,msTimeout){
+function postJSONRead(url,params,msTimeout){
+  /* الشيت الكبير يكتب في أكثر من ١٢ ثانية: كانت المهلة تنتهي والخادم ما زال
+     يحفظ، فيُقال «تعذّر الحفظ» ويُعاد الإرسال. */
+  if(!msTimeout)msTimeout=isWriteAct_(params)?(params.fileData?90000:45000):25000;
+  params=withReqId_(params);
+  return guardWrite_(params,postRetry_(url,params,msTimeout));
+}
+/* انقطاع لحظي أو صفحة خطأ عابرة من Google ⇒ محاولة ثانية صامتة قبل أي رسالة،
+   لما تَأمن إعادته فقط: قراءة، أو كتابة تُحدِّث بالمفتاح. الدخول ورمز التحقق
+   والتسجيل الجديد لا تُعاد، والمهلة المنتهية لا تُعاد. */
+async function postRetry_(url,params,ms){
+  const a=String(params&&params.action||''), wait=t=>new Promise(r=>setTimeout(r,t));
+  let r;
+  try{ r=await postJSONRead_(url,params,ms); }
+  catch(e){
+    const late=/abort|timeout/i.test(e&&(e.name+' '+e.message)), once=onceSafe_(params);
+    if(navigator.onLine===false||(late?!once:!(once||IDEMPOTENT_.has(a)||/^get|^list|^boot$/.test(a))))throw e;
+    if(late)showToast('⏳ الخادم بطيء الآن — نكمل الحفظ، لا تُعد الضغط','i');
+    await wait(1000);
+    r=await postJSONRead_(url,params,ms);
+  }
+  /* الخادم مشغول بحفظ شخص آخر (قفل الكتابة) ⇒ رفضٌ لم يُنفَّذ، فالإعادة آمنة */
+  for(let i=0;i<3&&isBusyReply_(r)&&isWriteAct_(params);i++){ await wait(1500*(i+1)); r=await postJSONRead_(url,params,ms); }
+  return r;
+}
+async function postJSONRead_(url,params,msTimeout){
   if(hasNativeApi('nativePost'))return nativeApiCall('nativePost',params,msTimeout||12000);
   const ctl=('AbortController' in window)?new AbortController():null;
   const to=setTimeout(()=>ctl&&ctl.abort(),msTimeout||12000);
@@ -1653,7 +1859,7 @@ async function postJSONRead(url,params,msTimeout){
 // مع إعادة محاولة تلقائية لتجاوز فشل لحظي وقت الذروة.
 async function callServer(url,params){
   try{
-    return await withRetry(()=>jsonpTo(url,params),2);
+    return await withRetry(()=>jsonpTo(url,params,isWriteAct_(params)?45000:20000),2);
   }catch(e){
     // داخل HtmlService لا نرجع إلى شبكة خارجية بعد فشل القناة الداخلية.
     if(hasNativeApi())throw e;
@@ -1732,7 +1938,7 @@ function warmServer(){
    تبقى أعطالٌ مُصلَحةٌ ظاهرة، ولا شيء في الواجهة يقول السبب. الآن
    يقارن العميل بصمته ببصمة الخادم ويقولها صراحةً.
    ⚠️ ارفع الرقمين معاً عند كل تعديل جوهري. */
-const CLIENT_BUILD='2026-11-17';
+const CLIENT_BUILD='2026-12-30';
 let SERVER_BUILD=null;
 function buildSeen(r){
   try{
@@ -1800,12 +2006,94 @@ function clearAllClientCaches(){
 }
 window.clearAllClientCaches=clearAllClientCaches;
 
+/* ===== هل في يد المستخدم عملٌ لم يُحفظ؟ =====
+   التحديث التلقائي يعيد رسم الصفحة. كان يفحص الحقل المُركَّز وحده، فمن كتب
+   درجات عشرين متدرباً ثم لمس أي مكان مسحها التحديث؛ ولا يرى النوافذ لأنه
+   يبحث عن أصناف (.show) لا تُستعمل ويعتمد offsetParent الذي يساوي null
+   دائماً للعناصر المثبّتة. */
+const OVERLAY_SEL_='.modal-overlay,.mbg,.acct-ov,[role="dialog"],[aria-modal="true"],#tvMode,#otp-wrap,#otp-modal,#rubModal';
+const _touchedCtl_=new WeakSet();
+function isShown_(el){
+  if(!el||!el.isConnected||!el.getClientRects().length)return false;
+  const cs=getComputedStyle(el);
+  return cs.display!=='none'&&cs.visibility!=='hidden'&&cs.pointerEvents!=='none';   // لا الشفافية: النافذة تبدأ من ٠ وهي تظهر
+}
+function anyOverlayOpen_(){
+  for(const m of document.querySelectorAll(OVERLAY_SEL_))if(isShown_(m))return true;
+  // النوافذ المبنية بأنماط سطرية بلا صنف: ابنٌ مباشر لـbody يغطي الشاشة
+  for(const m of document.body.children){
+    if(m.id==='splash'||m.id==='loginPage'||m.id==='appShell'||!m.getClientRects().length)continue;
+    if(getComputedStyle(m).position!=='fixed')continue;
+    const b=m.getBoundingClientRect();
+    if(b.width>=innerWidth*.9&&b.height>=innerHeight*.9&&isShown_(m))return true;
+  }
+  return false;
+}
+// حقول البحث والتصفية تغيّر العرض ولا تُدخل بيانات
+function isFilterCtl_(el){
+  if(el.type==='search'||el.closest('.list-search,[data-nodirty]')||/^adminReq/.test(el.id||''))return true;
+  const s=(el.id||'')+' '+(el.className||'')+' '+(el.getAttribute('placeholder')||'')+' '
+    +(el.getAttribute('oninput')||'')+' '+(el.getAttribute('onchange')||'')+' '+(el.getAttribute('onkeyup')||'');
+  return /filter|search|sort|ابحث|بحث|show[AST]Page|half|term-?sel/i.test(s);
+}
+function ctlChanged_(el){
+  const t=(el.type||'').toLowerCase();
+  if(t==='checkbox'||t==='radio')return el.checked!==el.defaultChecked;
+  if(t==='file')return !!(el.files&&el.files.length);
+  if(el.tagName==='SELECT'){
+    let hasDef=false;
+    for(const o of el.options){ if(o.defaultSelected)hasDef=true; }
+    return hasDef?[...el.options].some(o=>o.selected!==o.defaultSelected):el.selectedIndex>0;
+  }
+  return el.value!==el.defaultValue;
+}
+function hasUnsaved_(){
+  try{
+    const mc=document.getElementById('mcontent'); if(!mc)return false;
+    if(mc.querySelector('[data-dirty="1"]'))return true;
+    for(const el of mc.querySelectorAll('input,textarea,select'))
+      if(_touchedCtl_.has(el)&&!isFilterCtl_(el)&&ctlChanged_(el))return true;
+  }catch(e){}
+  return false;
+}
+// يشمل الجدول المعدَّل: يعيش في الذاكرة لا في الصفحة، فلا يمنع إعادة الرسم لكنه يضيع بالإغلاق
+function hasUnsavedAny_(){ return hasUnsaved_()||(typeof _schedDirty!=='undefined'&&_schedDirty)
+  ||(typeof attMarks!=='undefined'&&Object.keys(attMarks).length>0)||Object.keys(gradesData||{}).length>0; }
+// بعد حفظٍ ناجح: ما في الحقول صار هو المحفوظ
+function markSaved_(root){
+  const r=typeof root==='string'?document.querySelector(root):(root||document.getElementById('mcontent'));
+  if(!r)return;
+  r.querySelectorAll('input,textarea,select').forEach(markCtlSaved_);
+  r.querySelectorAll('[data-dirty="1"]').forEach(x=>x.removeAttribute('data-dirty'));
+}
+function markCtlSaved_(el){ _touchedCtl_.delete(el); }
+// كتابة ناجحة تحمل قيمة الحقل نفسها ⇒ الحقل محفوظ
+function markSavedByPayload_(payload){
+  try{
+    const mc=document.getElementById('mcontent'); if(!mc)return;
+    const vals=new Set(); let n=0;
+    (function walk(v){ if(v==null||n>20000)return; n++;
+      if(typeof v==='object'){ Object.values(v).forEach(walk); return; }
+      vals.add(String(v).trim()); })(payload);
+    mc.querySelectorAll('input,textarea,select').forEach(el=>{
+      if(!_touchedCtl_.has(el))return;
+      const t=(el.type||'').toLowerCase();
+      if(t==='checkbox'||t==='radio'||t==='file'||vals.has(String(el.value).trim()))markCtlSaved_(el);
+    });
+  }catch(e){}
+}
+['input','change'].forEach(ev=>document.addEventListener(ev,e=>{
+  const el=e.target;
+  if(el&&el.matches&&el.matches('input,textarea,select')&&el.closest('#mcontent'))_touchedCtl_.add(el);
+},true));
+window.addEventListener('beforeunload',e=>{
+  if(typeof user!=='undefined'&&user&&hasUnsavedAny_()){ e.preventDefault(); e.returnValue=''; }
+});
+window.hasUnsaved_=hasUnsaved_; window.markSaved_=markSaved_;
+
 function isUserEditingOrModalOpen(){
   try{
-    const mods=document.querySelectorAll('.modal-overlay.show,.modal-overlay.open,.mbg.show,.mbg.open,.acct-ov.show,.acct-ov.open,[role="dialog"]');
-    for(const m of mods){
-      if(m && m.offsetParent!==null && getComputedStyle(m).display!=='none' && getComputedStyle(m).visibility!=='hidden') return true;
-    }
+    if(anyOverlayOpen_()||hasUnsaved_())return true;
     const ae=document.activeElement;
     const mc=document.getElementById('mcontent');
     if(ae && mc && mc.contains(ae)){
@@ -1818,6 +2106,16 @@ function isUserEditingOrModalOpen(){
     }
   }catch(e){}
   return false;
+}
+/* بصمة ما يُعرض: لو لم يتغيّر شيء على الخادم فلا داعي لإعادة رسم الصفحة
+   تحت يد المستخدم كل مرة (كانت تطوي القوائم المفتوحة بلا سبب). */
+function dataSig_(){
+  try{
+    const s=JSON.stringify([students,allCourses,courses,catalog,trainersDB,adminsDB,graduates,absenceRows,schedule,schedConfig,
+      rubrics,gradeDetails,lessonPreps,requests,delegations,coTrainers,depExceptions,news,attachments,specsDB,GRADES_REL,ACAD_CFG]);
+    let h=0; for(let i=0;i<s.length;i++)h=(h*31+s.charCodeAt(i))|0;
+    return s.length+':'+h;
+  }catch(e){ return String(Math.random()); }
 }
 
 function repaintCurrentPageQuiet(){
@@ -1832,35 +2130,57 @@ function repaintCurrentPageQuiet(){
 window.repaintCurrentPageQuiet=repaintCurrentPageQuiet;
 
 async function silentRefreshCurrentView(){
-  if(_SILENT_SYNC_BUSY||REFRESH_BUSY)return;
-  if((window._writeInFlight||0)>0){ scheduleAutoRefresh_(600); return; }
+  // مشغول؟ يُؤجَّل ولا يُلغى: كان الحفظ الثاني أثناء تحديث الأول لا يظهر أبداً
+  if(_SILENT_SYNC_BUSY||REFRESH_BUSY||(window._writeInFlight||0)>0){ scheduleAutoRefresh_(600); return; }
   if(!serverReachable()||!SESSION||!SESSION.token)return;
   _SILENT_SYNC_BUSY=true;
   const btn=document.getElementById('refreshBtn');
   if(btn)btn.classList.add('spin');
+  const forced=!!window._dirtySync;
   try{
-    clearSheetMemCache();
-    try{ BOOT_SHEETS=null; BOOT_AT=0; }catch(e){}
-    try{ _gradArc=null; _gradArcErr=''; }catch(e){}
-    try{ delete window._chStartMs; }catch(e){}
-    await bootThenLoad({requireBoot:false});
-    window._lastSyncAt=Date.now();
-    window._dirtySync=false;
+    // قُرئت البيانات بعد آخر حفظ فعلاً (الزر نفسه أعاد التحميل) ⇒ يكفي الرسم
+    if(!(forced&&_loadedEpoch===_sheetEpoch)){
+      clearSheetMemCache();
+      BOOT_SHEETS=null; BOOT_AT=0;
+      try{ _gradArc=null; _gradArcErr=''; }catch(e){}
+      try{ delete window._chStartMs; }catch(e){}
+      await bootThenLoad({requireBoot:true});
+    }
+    _syncFails=0;
+    if(_loadedEpoch===_sheetEpoch)window._dirtySync=false;
+    else scheduleAutoRefresh_(600);           // حُفظ شيء جديد أثناء القراءة
     try{ updateNotifBadges(); }catch(e){}
-    if(isUserEditingOrModalOpen()){
+    if(!forced&&!window._pendingRepaint&&_paintVer===_dataVer){
+      // لا جديد — تبقى الصفحة كما هي
+    }else if(isUserEditingOrModalOpen()){
       window._pendingRepaint=true;
     }else{
       window._pendingRepaint=false;
       repaintCurrentPageQuiet();
     }
   }catch(e){
-    console.warn('[auto-sync]', e&&e.message||e);
+    const m=String(e&&e.message||e);
+    if(m==='session')sessionExpired_();
+    else if(m!=='stale'){
+      console.warn('[auto-sync]',m);
+      /* فشلت القراءة بعد حفظٍ ناجح: نعيدها بهدوء، ولا نقول «فشل الاتصال» لأن
+         الحفظ تمّ. الرسالة بعد ثلاث محاولات فقط. */
+      if(window._dirtySync){
+        const w=[4000,12000,30000][_syncFails++];
+        if(w)scheduleAutoRefresh_(w);
+        else { _syncFails=0; showToast('✅ الحفظ تمّ، لكن تعذّر تحديث العرض الآن — سيتحدّث عند رجوع الاتصال','w'); }
+      }
+    }
   }finally{
     _SILENT_SYNC_BUSY=false;
     if(btn&&!REFRESH_BUSY)btn.classList.remove('spin');
   }
 }
 
+let _syncFails=0;
+// رجع الإنترنت أو عاد للتبويب وعندنا تحديث معلّق ⇒ الآن
+window.addEventListener('online',()=>{ if(user&&(window._dirtySync||Date.now()-(window._lastSyncAt||0)>60000)){_syncFails=0;scheduleAutoRefresh_(500);} });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&user&&window._dirtySync){_syncFails=0;scheduleAutoRefresh_(300);} });
 function scheduleAutoRefresh_(delayMs){
   if(_AUTO_SYNC_TIMER) clearTimeout(_AUTO_SYNC_TIMER);
   _AUTO_SYNC_TIMER=setTimeout(()=>{
@@ -1873,6 +2193,7 @@ window.scheduleAutoRefresh_=scheduleAutoRefresh_;
 /* تحديث تلقائي ذكي عند الضغط على أي تبويب أو صفحة (فوري بلا وميض وبلا فقدان التمرير) */
 function triggerPageSyncOnNav(pg, opts, samePage){
   if(opts&&(opts.quiet||opts.skipAutoSync))return;
+  window._pendingRepaint=false;              // الصفحة الجديدة رُسمت بأحدث بيانات
   if(!serverReachable()||!SESSION||!SESSION.token)return;
   const age=Date.now()-(window._lastSyncAt||0);
   if(window._dirtySync || samePage || age>15000){
@@ -1881,19 +2202,20 @@ function triggerPageSyncOnNav(pg, opts, samePage){
 }
 window.triggerPageSyncOnNav=triggerPageSyncOnNav;
 
-/* إذا اكتمل التحديث أثناء فتح نافذة أو الكتابة، نعيد الرسم بهدوء فور إغلاقها */
-document.addEventListener('click',function(){
-  if(!window._pendingRepaint)return;
-  setTimeout(()=>{
-    if(window._pendingRepaint && !isUserEditingOrModalOpen()){
-      window._pendingRepaint=false;
-      repaintCurrentPageQuiet();
-    }
-  },180);
-},true);
+/* إذا اكتمل التحديث أثناء فتح نافذة أو الكتابة، نعيد الرسم بهدوء فور إغلاقها —
+   ولو أُغلقت من الكود لا بضغطة (كانت الشاشة تبقى قديمة حتى يلمسها) */
+function flushPendingRepaint_(){
+  if(window._pendingRepaint&&user&&!isUserEditingOrModalOpen()){
+    window._pendingRepaint=false;
+    repaintCurrentPageQuiet();
+  }
+}
+document.addEventListener('click',()=>{ if(window._pendingRepaint)setTimeout(flushPendingRepaint_,180); },true);
+setInterval(()=>{ if(window._pendingRepaint&&!document.hidden)flushPendingRepaint_(); },1000);
 
 async function refreshNow(){
   if(REFRESH_BUSY)return;
+  if(hasUnsavedAny_()&&!confirm('عندك تعديلات لم تُحفظ — التحديث يمسحها. أكمل؟'))return;
   if(!serverReachable()){showToast('الصفحة غير مربوطة بالخادم','w');return;}
   if(_AUTO_SYNC_TIMER){clearTimeout(_AUTO_SYNC_TIMER);_AUTO_SYNC_TIMER=null;}
   REFRESH_BUSY=true;
@@ -1902,15 +2224,17 @@ async function refreshNow(){
   showToast('جاري التحديث...','i');
   try{
     /* تفريغ كل ذاكرات العميل والكاش المحلي لضمان قراءة أحدث بيانات الخادم */
-    clearAllClientCaches();
-    await bootThenLoad({requireBoot:false});
+    clearSheetMemCache(); BOOT_SHEETS=null; BOOT_AT=0;
+    try{ _schedDirty=false; attMarks={}; gradesData={}; }catch(e){}
+    await bootThenLoad({requireBoot:true});
     window._lastSyncAt=Date.now();
     window._dirtySync=false;
     window._pendingRepaint=false;
     repaintCurrentPageQuiet();
     showToast('✅ حُدِّثت البيانات','s');
   }catch(e){
-    showToast('تعذّر التحديث — تحقّق من الاتصال وأعد المحاولة','e');
+    if(e&&e.message==='session')sessionExpired_();
+    else if(!e||e.message!=='stale')showToast('تعذّر التحديث — تحقّق من الاتصال وأعد المحاولة','e');
   }finally{
     REFRESH_BUSY=false;
     if(btn){btn.classList.remove('spin');btn.disabled=false;}
@@ -2133,12 +2457,17 @@ function openChangePassword(forced){
 async function submitChangePassword(forced){
   const np=(document.getElementById('pw_new').value||'').trim();
   const cf=(document.getElementById('pw_conf').value||'').trim();
+  if(/^0/.test(np)){showToast('لا تبدأ الرمز بصفر — شاشة الدخول تحذف الصفر الأول فلن تقدر تدخل به','w');return;}
   if(np.length<4){showToast('الرمز قصير — 4 خانات على الأقل','w');return;}
   if(np!==cf){showToast('الرمز والتأكيد غير متطابقين','w');return;}
   if(norm(np)===norm(user.ph||'')){showToast('اختر رمزاً مختلفاً عن رقم جوالك','w');return;}
   showToast('جاري حفظ الرمز...','i');
   try{
-    const res=await jsonpCall({action:'changePassword',data:JSON.stringify({newPw:np})});
+    /* 🔐 POST أولاً: الرمز في جسم الطلب لا في رابطٍ يُسجَّل. والرابط احتياطٌ
+       إن كان الخادم المنشور لا يعرف هذا الفعل عبر POST. */
+    let res=null;
+    try{ res=await postJSONRead(SCRIPT_URL,{token:SESSION.token,action:'changePassword',newPw:np,data:JSON.stringify({newPw:np})}); }catch(_){}
+    if(!res||(res.status!=='ok'&&!res.hint)) res=await jsonpCall({action:'changePassword',data:JSON.stringify({newPw:np})});
     if(res&&res.status==='ok'){
       showToast('✅ تم تغيير الرمز بنجاح','s');
       user.mustChange=false;
@@ -2174,7 +2503,7 @@ function showOTPModal(email){
       <div style="font-size:42px;margin-bottom:10px">🔐</div>
       <div style="font-size:18px;font-weight:800;margin-bottom:6px">التحقق بخطوتين</div>
       <div style="font-size:13px;color:var(--muted);margin-bottom:4px">أرسلنا رمز من 6 أرقام إلى</div>
-      <div style="font-size:13px;font-weight:700;color:var(--acc-b);margin-bottom:16px">${masked}</div>
+      <div style="font-size:13px;font-weight:700;color:var(--acc-b);margin-bottom:16px">${esc(masked)}</div>
       <div id="otp-status" style="font-size:12px;margin-bottom:14px;min-height:18px"><span style="color:var(--muted)">جاري الإرسال...</span></div>
       <input type="text" id="otp-input" inputmode="numeric" maxlength="6" placeholder="● ● ● ● ● ●" 
         style="width:100%;text-align:center;font-size:24px;letter-spacing:8px;padding:12px;border-radius:10px;border:1px solid var(--border);background:var(--card2);color:var(--text);margin-bottom:16px"
@@ -2387,7 +2716,12 @@ function showErr(m){
 }
 
 // ===== LOAD DATA =====
-async function loadStudent(){
+// الرقم الأكاديمي قد يأتي رقماً أو نصاً أو «5001.0» أو بأرقام عربية
+function sidEq_(a,b){
+  const k=v=>String(v==null?'':v).trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\.0+$/,'');
+  const x=k(a); return x!==''&&x===k(b);
+}
+async function loadStudent_(){
   // ⭐ «تحضير الدروس» غير مسموح لدور الطالب على الخادم — كان يُطلب في كل دخول ويعود forbidden
   const p2=Promise.all([loadSchedule(), loadAbsenceBase(), loadRequests(), loadRubrics(), loadStaffDir(), loadNews(), loadAttachments(), loadSpecs(), loadDepExceptions()]);
   const [cr,cat]=await Promise.all([
@@ -2397,7 +2731,7 @@ async function loadStudent(){
   courses=[];
   for(let i=1;i<cr.length;i++){
     const r=cr[i];
-    if(n0(r[1])===user.id)
+    if(sidEq_(r[1],user.id))
       courses.push({key:n0(r[0]),sid:n0(r[1]),name:n0(r[2]),grp:n0(r[3]),code:n0(r[4]),course:n0(r[5]),trainer:n0(r[6]),pct:num(r[7]),abs:num(r[8]),letter:cleanLegacyLetter(r[9]),half:n0(r[10])||'غير محدد',status:n0(r[11])||'سابق'});
   }
   // قاعدة بيانات المقررات الكاملة (الخطة الدراسية)
@@ -2412,7 +2746,7 @@ async function loadStudent(){
   saveDataSnapshot();
 }
 
-async function loadTrainer(){
+async function loadTrainer_(){
   const p2=Promise.all([loadSchedule(), loadAbsenceBase(), loadRequests(), loadRubrics(), loadLessonPreps(), loadStaffDir(), loadNews(), loadAttachments(), loadCoTrainers(), loadDepExceptions(), loadSpecs()]);
   const [cr,cat]=await Promise.all([
     fetchSheet('سجل المقررات!A:L'),
@@ -2423,7 +2757,7 @@ async function loadTrainer(){
   for(let i=1;i<cr.length;i++){
     const r=cr[i];
     if(!n0(r[1]))continue;
-    const mine=(n0(r[6])===user.name);
+    const mine=schHasTrainer(r[6],user.name);
     const dl=mine?null:activeDelegToMeForRow(r); // مادة مكلَّف بها
     /* الخادم سبق أن حصر السجلات في مواد المدرب + تكليفاته + جدوله + مشاركاته.
        لا نعيد فلترتها هنا بـmine||dl: تلك الفلترة كانت تحذف طلاب المواد
@@ -2443,7 +2777,7 @@ async function loadTrainer(){
   saveDataSnapshot();
 }
 
-async function loadAdmin(){
+async function loadAdmin_(){
   const [sr,cr,cat,td,ad]=await Promise.all([
     fetchSheet('قاعدة بيانات مركزي!A:L'),
     fetchSheet('سجل المقررات!A:L'),
@@ -2724,6 +3058,15 @@ function delStatusColor(d){
   if(d.finalStatus==='مرفوض'||d.finalStatus==='ملغى')return 'var(--acc-r)';
   return 'var(--muted)';
 }
+// التكليف يخزّن الرمز فقط — اسم المادة من الكتالوج أو السجلات
+function delegCourseName(d){
+  const k=normCode(d.code), g=grpKey(d.grp);
+  const src=(allCourses||[]).concat(students||[]).filter(s=>s.course&&normCode(s.code)===k);
+  const r=src.find(s=>grpKey(s.grp)===g)||src[0];
+  if(r)return r.course;
+  const c=(catalog||[]).find(x=>normCode(x.code)===k);
+  return (c&&c.name)||d.code;
+}
 // نافذة التكليفات
 async function showDelegations(){
   const overlay=document.createElement('div');
@@ -2736,7 +3079,7 @@ async function showDelegations(){
   if(toMe.length){
     sections+=`<div style="font-weight:700;margin:14px 0 8px;color:#7fd1ae">📥 مواد كُلّفت بها (${toMe.length})</div>`;
     sections+= toMe.map(d=>`<div class="alert ab" style="display:block">
-      <div style="font-weight:700">${esc(d.course||d.code)} · شعبة ${esc(d.grp||'—')}</div>
+      <div style="font-weight:700">${esc(delegCourseName(d))} · شعبة ${esc(d.grp||'—')}</div>
       <div style="font-size:12px;color:var(--muted)">بالنيابة عن: ${esc(d.byName)} · النطاق: ${esc(d.scope)}</div>
       <div style="font-size:12px;color:${delStatusColor(d)};font-weight:700;margin-top:3px">${esc(d.finalStatus)}${d.expiry?' · ينتهي '+esc(d.expiry):''}</div>
     </div>`).join('');
@@ -2745,7 +3088,7 @@ async function showDelegations(){
   const mine=delegations.filter(d=>dg(d.byId)===dg(user.id));
   sections+=`<div style="font-weight:700;margin:14px 0 8px;color:#c9d4e6">📤 تكليفاتي المُرسلة (${mine.length})</div>`;
   sections+= mine.length? mine.map(d=>`<div class="alert" style="display:block;background:rgba(255,255,255,.03)">
-    <div style="font-weight:700">${esc(d.course||d.code)} · شعبة ${esc(d.grp||'—')} → ${esc(d.toName)}</div>
+    <div style="font-weight:700">${esc(delegCourseName(d))} · شعبة ${esc(d.grp||'—')} → ${esc(d.toName)}</div>
     <div style="font-size:12px;color:var(--muted)">النطاق: ${esc(d.scope)}</div>
     <div style="font-size:12px;color:${delStatusColor(d)};font-weight:700;margin-top:3px">${esc(d.finalStatus)}</div>
     ${(isAdmin&&lvl==='director'&&d.finalStatus==='نشط')?`<button class="btn btn-out btn-sm" style="margin-top:6px" onclick="revokeDeleg('${jsq(d.id)}')">إلغاء التكليف</button>`:''}
