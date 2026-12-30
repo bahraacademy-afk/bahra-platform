@@ -1209,7 +1209,7 @@ const sPgs={
     return html2;
   },
   profile:()=>`
-    <div class="banner anim-up"><div><div class="btitle">المعدّل التراكمي 🏆</div><div class="bsub">${esc(user.name.split(' ').slice(0,3).join(' '))}</div></div><div class="bpill" style="font-size:22px;font-weight:900;text-align:center;line-height:1.1;background:rgba(155,89,182,.15);color:${gpaColor(gpaFrom(courses))};border:1px solid rgba(155,89,182,.3)">${gradesHiddenNow()?'🔒':gpaDisplay(courses)}<div style="font-size:10px;font-weight:400;opacity:.8">من 5.00</div></div></div>
+    <div class="banner anim-up"><div><div class="btitle">المعدّل التراكمي 🏆</div><div class="bsub">${esc(fullName(user.name))}</div></div><div class="bpill" style="font-size:22px;font-weight:900;text-align:center;line-height:1.1;background:rgba(155,89,182,.15);color:${gpaColor(gpaFrom(courses))};border:1px solid rgba(155,89,182,.3)">${gradesHiddenNow()?'🔒':gpaDisplay(courses)}<div style="font-size:10px;font-weight:400;opacity:.8">من 5.00</div></div></div>
     <div class="stitle">بياناتي الشخصية</div>
     <div class="igrid">
       <div class="iitem"><div class="ilbl">الرقم الأكاديمي</div><div class="ival">${esc(user.id)}</div></div>

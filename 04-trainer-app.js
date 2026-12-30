@@ -297,7 +297,7 @@ function attlogCards(){
         </div>${['حاضر','متأخر','غائب'].includes(st.status)?'':`<span class="pill pb" style="font-size:11px">${esc(st.status)}</span>`}<button class="atl-del" title="حذف السجل" onclick="event.stopPropagation();admAttDelOne(${si},${sti})">🗑️</button>`
         :`<span class="pill ${st.status==='حاضر'?'pg':st.status==='متأخر'?'py':st.status==='غائب'?'pr':'pb'}">${esc(st.status)}</span>`;
       return `<div class="atl-srow">${avatarHTML(st,34,'atl-avatar')}
-        <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(st.name)}</div><div style="font-size:11px;color:var(--muted)">${esc(st.sid)}</div></div>
+        <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;line-height:1.5">${esc(st.name)}</div><div style="font-size:11px;color:var(--muted)">${esc(st.sid)}</div></div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">${ctrl}</div></div>`;
     }).join('')||'<div style="font-size:12px;color:var(--muted);padding:8px">لا توجد أسماء مطابقة</div>';
     const accent=absC>0?'cc-r':'cc-y';
@@ -1088,7 +1088,7 @@ const tPgs={
         ${missHTML}
         <div class="att-grid">
           ${ssDedup.map(s=>{const mk=attMarks[amKey(course,s.sid)];const idb=amId(course,s.sid);return `<div class="att-card">
-            <div class="att-name">${esc(s.name.split(' ').slice(0,3).join(' '))}</div>
+            <div class="att-name">${esc(fullName(s.name))}</div>
             <div class="att-id">${esc(s.sid)} · شعبة ${esc(String(s.grp||'').replace(/\.0$/,''))} · غياب حالي <span style="color:${absLevel(s.abs).color}" title="${escAttr(absFrac(s)||'')}">${Math.round(s.abs)}%</span>${(()=>{const f=absFrac(s);return f?` <span style="opacity:.62">(${esc(f)})</span>`:'';})()}</div>
             <div class="att-marks">
               <button class="amk amk-p${mk==='present'?' on':''}" id="${idb}-present" onclick="setMark('${jsq(course)}','${jsq(s.sid)}','present')">✓ حاضر</button>
@@ -1146,7 +1146,7 @@ const tPgs={
               cells=`<td><input class="grade-input" type="number" min="0" max="100" placeholder="0-100" ${ro?'disabled title="الرصد عند صاحب المادة"':''} value="${esc(!ro&&gradesData[sk]!==undefined?gradesData[sk]:(s.pct>0?s.pct:''))}" oninput="gradesData['${jsq(sk)}']=this.value"></td>`;
             }
             return `<tr>
-              <td>${esc(s.name.split(' ').slice(0,3).join(' '))}${multiGrp?` <span style="font-size:10.5px;color:var(--muted)">· شعبة ${esc(grpKey(s.grp))}</span>`:''}</td>
+              <td>${esc(fullName(s.name))}${multiGrp?` <span style="font-size:10.5px;color:var(--muted)">· شعبة ${esc(grpKey(s.grp))}</span>`:''}</td>
               <td style="color:${absLevel(s.abs).color}">${Math.round((parseFloat(s.abs)||0)*10)/10}%${isDeprived(s.abs)?' <span style="font-size:10px" title="غياب مرتفع للتنبيه فقط">⚠️</span>':''}</td>
               ${cells}
             </tr>`;
@@ -1165,7 +1165,7 @@ const tPgs={
     const hi=students.filter(isHighAbs);
     const lo=students.filter(isLowPerf);
     const wk=students.filter(s=>!isLowPerf(s)&&hasWeakItems(s));   // ⭐ بنود تحت الحد (أثناء الترم)
-    const nm=n=>String(n||'').split(' ').slice(0,3).join(' ');
+    const nm=n=>fullName(n||'');
     const grps=[...new Set([...hi,...lo,...wk].map(s=>s.grp))].sort((a,b)=>String(a).localeCompare(String(b),'ar',{numeric:true}));
     const none=(!hi.length&&!lo.length&&!wk.length);
     return `

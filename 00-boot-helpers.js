@@ -37,6 +37,9 @@ function copyText_(t,okMsg){
     return navigator.clipboard.writeText(t).then(function(){return say(true);},function(){return say(old());});
   return Promise.resolve(say(old()));
 }
+/* اسم الشخص كاملاً كما في السجل، بلا مسافات مكررة. لا يُختصر الاسم في الشاشات:
+   الأسماء الثلاثية تتشابه، والعمود الضيق يلفّ الاسم على سطرين. */
+function fullName(n){return String(n==null?'':n).trim().replace(/\s+/g,' ');}
 function domId(v){return String(v==null?'':v).replace(/[^0-9A-Za-z\u0600-\u06FF]/g,'_');}
 
 // بناء manifest و apple-touch-icon من اللوقو الموجود (favicon) لإظهار شعار الأكاديمية عند التثبيت

@@ -100,4 +100,14 @@ async function review(b){
     ok('الدخول: يسمّي الحقل الناقص',/الرقم/.test(await p.textContent('#errBox'))&&await p.evaluate(()=>document.activeElement.id)==='inpId',await p.textContent('#errBox')); await c.close(); })());
   await Promise.all(J);
 }
-(async()=>{ const b=await chromium.launch(); try{ await Promise.all([trainer(b),admin(b),student(b),look(b),review(b)]); }finally{ await b.close(); } console.log(bad?bad+' فشل':'نجحت كلها'); process.exit(bad?1:0); })().catch(e=>{console.error(e);process.exit(1)});
+async function names(b){
+  const LONG='فهد ناصر عبدالرحمن بن محمد آل سعيد العتيبي';
+  await Promise.all([['t',true,'T','grades','.gtable td'],['t',true,'T','attendance','.att-name'],['t',false,'T','students','.gtable td'],['a',true,'A','accounts','.gtable td']].map(async([r,ph,R,g,sel])=>{
+    const p=await open(b,r,ph); await go(p,R,g); const x=await p.evaluate(([sel,n])=>{ const e=[...document.querySelectorAll('#mcontent '+sel)].find(e=>e.offsetParent&&e.textContent.includes(n)); if(!e)return null; const q=e.getBoundingClientRect(); return {cut:e.scrollWidth>e.clientWidth+1,l:q.left,r:q.right,w:q.width}; },[sel,LONG]);
+    ok('الاسم كامل وظاهر: '+g,x&&!x.cut&&x.l>=0&&x.r<=(ph?390:1366),x);
+    if(g==='grades'){ ok('والدرجة الأولى ظاهرة بجانبه على الجوال',await p.evaluate(()=>{ const q=[...document.querySelectorAll('.grade-input')].find(e=>e.offsetParent).getBoundingClientRect(); return q.left>=0&&q.width>40; }));
+      await p.evaluate(()=>setThemeCfg({on:true,force:'newyear'})); await p.evaluate(()=>{ hideThemeRibbon(); document.getElementById('thmRibbon')?.remove(); }); await p.waitForTimeout(100); await p.evaluate(()=>document.getElementById('mcontent').append(document.createElement('i'))); await p.waitForTimeout(100);
+      const n=await p.evaluate(()=>[document.querySelectorAll('.grade-sec:not(.ux-off) .ux-sum').length,document.querySelectorAll('#mcontent>.ux-tabs').length]); ok('شريط الحفظ لا يتكرر بعد إخفاء التهنئة',n[0]===1&&n[1]===1,n); }
+    ok('الأسماء بلا أخطاء: '+g,!p.errs.length,p.errs); await p.context().close(); }));
+}
+(async()=>{ const b=await chromium.launch(); try{ await Promise.all([trainer(b),admin(b),student(b),look(b),review(b),names(b)]); }finally{ await b.close(); } console.log(bad?bad+' فشل':'نجحت كلها'); process.exit(bad?1:0); })().catch(e=>{console.error(e);process.exit(1)});
