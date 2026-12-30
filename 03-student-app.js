@@ -14,7 +14,7 @@ function navHTML(r,pages){
     attendance:{icon:'✅',lbl:'تسجيل الحضور'},grades:{icon:'📝',lbl:'رصد الدرجات'},
     attlog:{icon:'🗂️',lbl:'سجل الغياب اليومي'},
     lesson:{icon:'📝',lbl:'تحضير الدروس'},lessons:{icon:'📚',lbl:'تحاضير المدربين'},
-    alerts:{icon:'🔔',lbl:'الاشعارات'},attachments:{icon:'📎',lbl:'المرفقات'},
+    alerts:{icon:'🔔',lbl:'الإشعارات'},attachments:{icon:'📎',lbl:'المرفقات'},
     overview:{icon:'🏠',lbl:'لوحة المتابعة'},all_students:{icon:'🎓',lbl:'المتدربون'},
     dashboard:{icon:'📈',lbl:'لوحة المؤشرات والأوائل'},
     accounts:{icon:'👥',lbl:'المتدربون والمدربون'},
@@ -51,7 +51,7 @@ const NAV_SECS={
 
 function buildMobNav(r,pages){
   const map={home:'🏠',courses:'📚',performance:'📊',schedule:'📅',profile:'👤',students:'👥',attendance:'✅',attlog:'🗂️',lesson:'📝',lessons:'📚',grades:'📝',alerts:'🔔',attachments:'📎',overview:'🏠',graduates:'🎓',all_students:'🎓',all_courses:'📚',reports:'📊',services:'📝',requests:'📋',dashboard:'📈',accounts:'👥',settings:'⚙️',library:'📚',record:'🏅',manage_courses:'📖',maintenance:'🧰',news:'📰',community:'💬',assigns:'📤',exams:'🧪'};
-  const lbls={home:'الرئيسية',courses:'مقرراتي',performance:'أدائي',schedule:'جدولي',profile:'ملفي',students:'الفصول',attendance:'الحضور',attlog:r==='a'?'متابعة التدريب':'سجل الغياب اليومي',lesson:'تحضير الدروس',lessons:'تحاضير المدربين',graduates:'الخريجون',grades:'الدرجات',alerts:'اشعارات',attachments:'مرفقات',overview:'الرئيسية',all_students:'المتدربون',all_courses:'المقررات',reports:'تقارير',services:'الخدمات',requests:'الطلبات',dashboard:'الأوائل',accounts:'الأشخاص',settings:'الإعدادات',library:'المكتبة',record:'السجل',manage_courses:'المقررات',maintenance:'الصيانة',news:'الأخبار',community:'المجتمع',assigns:'الواجبات',exams:'الاختبارات'};
+  const lbls={home:'الرئيسية',courses:'مقرراتي',performance:'أدائي',schedule:'جدولي',profile:'ملفي',students:'الفصول',attendance:'الحضور',attlog:r==='a'?'متابعة التدريب':'سجل الغياب اليومي',lesson:'تحضير الدروس',lessons:'تحاضير المدربين',graduates:'الخريجون',grades:'الدرجات',alerts:'إشعارات',attachments:'مرفقات',overview:'الرئيسية',all_students:'المتدربون',all_courses:'المقررات',reports:'تقارير',services:'الخدمات',requests:'الطلبات',dashboard:'الأوائل',accounts:'الأشخاص',settings:'الإعدادات',library:'المكتبة',record:'السجل',manage_courses:'المقررات',maintenance:'الصيانة',news:'الأخبار',community:'المجتمع',assigns:'الواجبات',exams:'الاختبارات'};
   window._mobPages={pages,role:r,map,lbls,active:pages[0]};
   // ⭐ الصفحات الأربع الأكثر استخداماً لكل دور في الشريط السفلي، والباقي في «المزيد»
   const PRIMARY={s:['home','courses','schedule','services'],

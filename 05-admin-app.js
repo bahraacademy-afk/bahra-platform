@@ -151,8 +151,8 @@ function renderKPI(grp,btn){
         </div>`;
       });
     });
-    // اشعارات لكل شعبة
-    html+='<div style="font-size:12px;color:var(--muted);margin:14px 0 8px;font-weight:700">الحالات الحرجة (اشعارات)</div>';
+    // إشعارات لكل شعبة
+    html+='<div style="font-size:12px;color:var(--muted);margin:14px 0 8px;font-weight:700">الحالات الحرجة (إشعارات)</div>';
     data.forEach(d=>{
       const mx=Math.max(...data.map(x=>x.alerts),1);
       const w=Math.round(d.alerts/mx*100);
@@ -3636,7 +3636,7 @@ const aPgs={
             <span class="pill pb" style="flex-shrink:0">${gg.length} شعبة · ${cnt} متدرب</span>
           </div>
           <div class="gtable"><table>
-            <thead><tr><th>الشعبة</th><th>عدد المتدربين</th><th>المعدّل /5</th><th>متوسط الدرجات</th><th>اشعارات</th></tr></thead>
+            <thead><tr><th>الشعبة</th><th>عدد المتدربين</th><th>المعدّل /5</th><th>متوسط الدرجات</th><th>إشعارات</th></tr></thead>
             <tbody>${gg.map(rowFor).join('')}</tbody>
           </table></div>
         </div>`;
@@ -3860,7 +3860,7 @@ const aPgs={
       </div>`;
     };
     return `
-    <div class="banner"><div><div class="btitle">🔔 الاشعارات وحالات المتابعة (بالشخص)</div><div class="bsub">كل متدرب في بطاقة واحدة تجمع كل مواده وتنبيهاته — دون تكرار الاسم</div></div><span class="pill pb">${stuList.length} متدرب</span></div>
+    <div class="banner"><div><div class="btitle">🔔 الإشعارات وحالات المتابعة (بالشخص)</div><div class="bsub">كل متدرب في بطاقة واحدة تجمع كل مواده وتنبيهاته — دون تكرار الاسم</div></div><span class="pill pb">${stuList.length} متدرب</span></div>
     <div class="metrics" style="margin-bottom:20px">
       <div class="mcard mc-b" onclick="showNotifStat('all')" style="cursor:pointer"><div class="micon">👥</div><div class="mnum cb">${stuList.length}</div><div class="mlbl">إجمالي المتدربين للمتابعة</div></div>
       <div class="mcard mc-r" onclick="showNotifStat('fail')" style="cursor:pointer"><div class="micon">❌</div><div class="mnum cr">${failSids.size}</div><div class="mlbl">متدرب راسب (متطلبات)</div></div>
@@ -3903,11 +3903,11 @@ const aPgs={
       <div class="mcard mc-r" onclick="showRepDetail('deprived')" style="cursor:pointer"><div class="micon">⚠️</div><div class="mnum cr">${deprived}</div><div class="mlbl">متدرب بغياب مرتفع (${ACAD_CFG.absDeprive}%+)</div></div>
     </div>
     <div class="stitle">🟢 المدربون الحاليون (${current.length}) <span style="font-size:12px;color:var(--muted);font-weight:400">(اضغط للتفاصيل)</span></div>
-    <div class="gtable"><table><thead><tr><th>المدرب</th><th>عدد المتدربين</th><th>متوسط الدرجات</th><th>اشعارات</th></tr></thead><tbody>${current.length?current.map(t=>rowFor(t,false)).join(''):'<tr><td colspan="4" style="text-align:center;color:var(--muted)">لا يوجد مدربون حاليون</td></tr>'}</tbody></table></div>
+    <div class="gtable"><table><thead><tr><th>المدرب</th><th>عدد المتدربين</th><th>متوسط الدرجات</th><th>إشعارات</th></tr></thead><tbody>${current.length?current.map(t=>rowFor(t,false)).join(''):'<tr><td colspan="4" style="text-align:center;color:var(--muted)">لا يوجد مدربون حاليون</td></tr>'}</tbody></table></div>
     ${old.length?`
     <div class="stitle" style="margin-top:24px;opacity:.7">⚪ مدربون سابقون (${old.length})</div>
     <div class="alert" style="background:rgba(150,150,150,.08);border:1px solid rgba(150,150,150,.2);color:var(--muted)"><span class="aicon">📋</span>مدربون من سجلات سابقة — غير نشطين حالياً (للأرشيف)</div>
-    <div class="gtable"><table><thead><tr><th>المدرب</th><th>عدد المتدربين</th><th>متوسط الدرجات</th><th>اشعارات</th></tr></thead><tbody>${old.map(t=>rowFor(t,true)).join('')}</tbody></table></div>`:''}
+    <div class="gtable"><table><thead><tr><th>المدرب</th><th>عدد المتدربين</th><th>متوسط الدرجات</th><th>إشعارات</th></tr></thead><tbody>${old.map(t=>rowFor(t,true)).join('')}</tbody></table></div>`:''}
     <div class="stitle" style="margin-top:26px">🖨️ مركز التقارير والطباعة والسجلات</div>
     <div class="alert ab"><span class="aicon">📄</span>جميع التقارير القابلة للطباعة والسجلات الإدارية في مكان واحد — اختر التصنيف أو افتح التقرير مباشرة</div>
     <div class="rep-tabs" id="repCatTabs">
@@ -4001,7 +4001,7 @@ const aPgs={
         <button class="btn btn-g" onclick="openMailSettings()">📧 فتح لوحة إعدادات البريد</button>
         <button class="btn btn-out" onclick="showEmailLog()">📜 سجل الإيميلات</button>
         <button class="btn btn-out" onclick="showEmailCoverage()">📊 تغطية الإيميلات</button>
-        <button class="btn btn-out" onclick="goAdmin('alerts')">🔔 صفحة الاشعارات ↗</button>
+        <button class="btn btn-out" onclick="goAdmin('alerts')">🔔 صفحة الإشعارات ↗</button>
       </div>
     </div>
 
@@ -4118,8 +4118,8 @@ const aPgs={
         <div style="font-size:12.5px;color:var(--muted);margin:6px 0 10px">البند الذي تقل درجة المتدرب فيه عن هذه النسبة من درجته القصوى تُرسل له رسالة «حسّن درجتك». مثال: بند الواجب 20 درجة والحد 60% ← رسالة لمن أقل من 12. الحد الحالي: <b>${gradeAlertPct()}%</b></div>
         <div class="btn-grid" style="margin-bottom:0">
           <button class="btn btn-out" onclick="setGradeAlertPct()">⚙️ غيّر الحد</button>
-          <!-- 🏠 بيت الإرسال: صفحة الاشعارات. هنا ضبط الحد وحده -->
-          <button class="btn btn-out" onclick="goAdmin('alerts')">🔔 المعاينة والإرسال في «الاشعارات» ↗</button>
+          <!-- 🏠 بيت الإرسال: صفحة الإشعارات. هنا ضبط الحد وحده -->
+          <button class="btn btn-out" onclick="goAdmin('alerts')">🔔 المعاينة والإرسال في «الإشعارات» ↗</button>
         </div>
       </div>
       <div class="ccard cc-g" style="grid-column:1/-1">

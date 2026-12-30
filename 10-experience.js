@@ -326,7 +326,7 @@ const PAGES={
   },
   a_overview(mc){
     const act=(requests||[]).filter(r=>safe('rq',()=>!isLegacyRequest(r)&&adminReqMatchesStatus(r,'action'))).length;
-    const warns=uniqIssueStudentsCount(allCourses);
+    const warns=typeof ntCount==='function'?ntCount():uniqIssueStudentsCount(allCourses);
     const box=el('section','ux-today'), item=(n,k,t,pg,x)=>`<button class="ux-need${n?'':' zero'}" data-pg="${pg}" ${x||''}>${ic(k)}<span><b>${n}</b> ${t}</span></button>`;
     box.innerHTML=`<header><h2>يحتاج متابعتك</h2><span>${esc(new Date().toLocaleDateString('ar-SA-u-ca-gregory-nu-latn',{weekday:'long',day:'numeric',month:'long'}))}</span></header>
       <div class="ux-needs">${item(act,'requests','طلب بانتظار إجراء','requests','data-act="1"')}${item(warns,'alerts','متدرب لديه تنبيه غياب أو درجات','alerts')}</div>

@@ -774,7 +774,7 @@ function openAccountSheet(){
       ${row(isLight?'🌙':'☀️', isLight?'الوضع الداكن':'الوضع الفاتح','toggleTheme()')}
       ${row('🎨','مظهر المنصة','closeAccountSheet();openThemePick()',(SCHEMES[SCHEME_ME]||{}).emo||'')}
       ${row('🌐','تغيير اللغة','toggleTx()')}
-      ${row('🔔','الاشعارات','showNotifs()',nf)}
+      ${row('🔔','الإشعارات','showNotifs()',nf)}
       ${row('🔐','تغيير الرمز السري','openChangePassword(false)')}
       ${(u.role==='a')?row('⚠️','حالات تحتاج مراجعة','showReviewCases()',rv):''}
       ${(u.role==='t'||u.role==='a')?row('🧾','التكليفات','showDelegations()',dg2):''}

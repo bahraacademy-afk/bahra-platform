@@ -153,7 +153,7 @@ function showOverallStat(kind){
     p.forEach(s=>html+=`<div ${_openStud(s.sid)}>${detailRow(esc(String(s.name).split(' ').slice(0,3).join(' ')),'0% غياب','var(--green)')}</div>`); showDetail('حضور كامل','✅',html);
   }
 }
-// تصنيف حالات الاشعارات (نفس منطق صفحة الاشعارات)
+// تصنيف حالات الإشعارات (نفس منطق صفحة الإشعارات)
 function notifClassified(){
   // ⭐ «راسب» فقط بعد اكتمال رصد كل البنود · «ضعيف» = بند أقل من الحد
   const stillFailed=c=>isConfirmedFail(c)&&!allCourses.some(o=>o.sid===c.sid&&normCode(o.code)===normCode(c.code)&&!isFailed(o)&&(parseFloat(o.pct)||0)>=60);
@@ -174,7 +174,7 @@ function showBandStudents(min,max,lbl){
   ranked.forEach(s=>html+=`<div ${_openStud(s.sid)}>${detailRow(esc(String(s.name).split(' ').slice(0,3).join(' '))+' · شعبة '+esc(s.grp||'—'),s.avg+'%',s.avg>=70?'var(--green)':s.avg>=60?'var(--gold)':'var(--red)')}</div>`);
   showDetail('توزيع المعدلات — '+lbl,'📈',html);
 }
-// تفاصيل بطاقات صفحة "الاشعارات الأكاديمية"
+// تفاصيل بطاقات صفحة "الإشعارات الأكاديمية"
 function showNotifStat(kind){
   const cl=notifClassified();
   const map={
@@ -210,7 +210,7 @@ function showTrainerDetail(t){
     <div class="iitem" onclick="showTrainerSub('students')" style="cursor:pointer"><div class="ilbl">عدد المتدربين ›</div><div class="ival">${studCount}</div></div>
     <div class="iitem" onclick="showTrainerSub('courses')" style="cursor:pointer"><div class="ilbl">عدد المقررات ›</div><div class="ival">${courses.length}</div></div>
     <div class="iitem" onclick="showTrainerSub('avg')" style="cursor:pointer"><div class="ilbl">متوسط الدرجات ›</div><div class="ival" style="color:${a>=70?'var(--green)':a>=60?'var(--gold)':'var(--red)'}">${a}%</div></div>
-    <div class="iitem" onclick="showTrainerSub('alerts')" style="cursor:pointer"><div class="ilbl">اشعارات ›</div><div class="ival" style="color:${alertCount?'var(--red)':'var(--green)'}">${alertCount}</div></div>
+    <div class="iitem" onclick="showTrainerSub('alerts')" style="cursor:pointer"><div class="ilbl">إشعارات ›</div><div class="ival" style="color:${alertCount?'var(--red)':'var(--green)'}">${alertCount}</div></div>
   </div>
   <div style="font-size:13px;color:var(--muted);margin-bottom:8px">المقررات (اضغط لعرض متدربي المقرر):</div>`;
   courses.forEach((co,i)=>{
@@ -222,7 +222,7 @@ function showTrainerDetail(t){
 }
 // رجوع لبطاقة المدرب (بدون تمرير الاسم في onclick لتجنّب مشاكل الاقتباس)
 function backToTrainer(){ if(window._trName) showTrainerDetail(window._trName); }
-// تفاصيل فرعية لبطاقات المدرب (متدربين/مقررات/متوسط/اشعارات)
+// تفاصيل فرعية لبطاقات المدرب (متدربين/مقررات/متوسط/إشعارات)
 function showTrainerSub(kind){
   const t=window._trName; if(!t)return;
   const tc=allCourses.filter(c=>c.trainer===t);
@@ -247,9 +247,9 @@ function showTrainerSub(kind){
       if(!byS.has(sid))byS.set(sid,{sid,name:c.sname||c.name||sid,grp:c.grp,notes:[]});
       byS.get(sid).notes.push(`${c.course} (${isHighAbs(c)?'غياب '+Math.round(c.abs)+'%':'درجة '+Math.round(c.pct)+'%'})`);
     });
-    let html=back+(byS.size?`<div style="font-size:13px;color:var(--muted);margin-bottom:8px">متدربون يحتاجون متابعة (${byS.size} متدرب):</div>`:'<div class="alert as"><span class="aicon">✅</span>لا توجد اشعارات لهذا المدرب</div>');
+    let html=back+(byS.size?`<div style="font-size:13px;color:var(--muted);margin-bottom:8px">متدربون يحتاجون متابعة (${byS.size} متدرب):</div>`:'<div class="alert as"><span class="aicon">✅</span>لا توجد إشعارات لهذا المدرب</div>');
     byS.forEach(s=>{html+=`<div ${_openStud(s.sid)}>${detailRow(esc(String(s.name).split(' ').slice(0,3).join(' '))+' · شعبة '+esc(s.grp||'—'),s.notes.join(' · '),'var(--red)')}</div>`;});
-    showDetail('اشعارات '+t,'⚠️',html);
+    showDetail('إشعارات '+t,'⚠️',html);
   }
 }
 // متدربو مقرر معيّن لهذا المدرب
@@ -323,9 +323,9 @@ function showTrainerStat(kind){
     showDetail('متوسط الدرجات','📊',html);
   }else if(kind==='alerts'){
     const iss=students.filter(hasIssue);
-    let html=iss.length?'<div style="font-size:13px;color:var(--muted);margin-bottom:10px">حالات تحتاج متابعة:</div>':'<div class="alert as"><span class="aicon">✅</span>لا توجد اشعارات</div>';
+    let html=iss.length?'<div style="font-size:13px;color:var(--muted);margin-bottom:10px">حالات تحتاج متابعة:</div>':'<div class="alert as"><span class="aicon">✅</span>لا توجد إشعارات</div>';
     iss.forEach(s=>{const r=isHighAbs(s)?'غياب '+Math.round(s.abs)+'%':'درجة '+Math.round(s.pct)+'%';html+=detailRow(s.name.split(' ').slice(0,3).join(' ')+' · '+s.course,r,'var(--red)');});
-    showDetail('الاشعارات','⚠️',html);
+    showDetail('الإشعارات','⚠️',html);
   }
 }
 // تفاصيل بطاقات الطالب
@@ -351,9 +351,9 @@ function showStudentStat(kind){
     showDetail('المواد المكتملة','✅',html);
   }else if(kind==='alerts'){
     const iss=courses.filter(hasIssue);
-    let html=iss.length?'<div style="font-size:13px;color:var(--muted);margin-bottom:10px">مواد تحتاج متابعة:</div>':'<div class="alert as"><span class="aicon">✅</span>لا توجد اشعارات</div>';
+    let html=iss.length?'<div style="font-size:13px;color:var(--muted);margin-bottom:10px">مواد تحتاج متابعة:</div>':'<div class="alert as"><span class="aicon">✅</span>لا توجد إشعارات</div>';
     iss.forEach(c=>{const r=isHighAbs(c)?'غياب '+Math.round(c.abs)+'%':'درجة '+Math.round(c.pct)+'%';html+=detailRow(c.course,r,'var(--red)');});
-    showDetail('الاشعارات','⚠️',html);
+    showDetail('الإشعارات','⚠️',html);
   }
 }
 // طباعة تقرير الأداء الأكاديمي
@@ -407,7 +407,7 @@ function printAcademicReport(){
   <div class="sec-title">أداء الشعب</div>
   <table><thead><tr><th>الشعبة</th><th>عدد المتدربين</th><th>متوسط الدرجات</th><th>نسبة النجاح</th><th>غياب ${ACAD_CFG.absDeprive}%+</th></tr></thead><tbody>${secRows}</tbody></table>
   <div class="sec-title">أداء المدربين</div>
-  <table><thead><tr><th>المدرب</th><th>المتدربون</th><th>المقررات</th><th>متوسط الدرجات</th><th>اشعارات</th></tr></thead><tbody>${trRows}</tbody></table>
+  <table><thead><tr><th>المدرب</th><th>المتدربون</th><th>المقررات</th><th>متوسط الدرجات</th><th>إشعارات</th></tr></thead><tbody>${trRows}</tbody></table>
   </body></html>`;
   const w=window.open('','_blank');
   if(!w){showToast('فعّل النوافذ المنبثقة','w');return;}

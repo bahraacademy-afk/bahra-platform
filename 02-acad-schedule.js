@@ -1784,7 +1784,7 @@ function initParticles(){
   }
 }
 
-// ===== نافذة عامة لعرض قائمة (اشعارات / حالات) =====
+// ===== نافذة عامة لعرض قائمة (إشعارات / حالات) =====
 function renderListModal(title,items,emptyMsg){
   if(!items.length){showToast(emptyMsg,'s');return}
   const overlay=document.createElement('div');
@@ -1842,7 +1842,7 @@ function currentHalfStartMs(){
   window._chStartMs=out;
   return out;
 }
-// ===== الاشعارات: أشياء تحتاج إجراء الآن (طلبات وأعذار معلّقة حسب الصلاحية) =====
+// ===== الإشعارات: أشياء تحتاج إجراء الآن (طلبات وأعذار معلّقة حسب الصلاحية) =====
 /* ⚠️ كانت تعرض كل طلبات المتدرب منذ الأزل حتى المنتهية منها،
    من سبتمبر تظل في الجرس بعد انتهاء نصفها. الطلب المُغلَق خبرٌ انتهى
    مفعوله بانتهاء نصفه، والمعلّق وحده هو الذي ما زال ينتظر. */
@@ -1854,7 +1854,7 @@ function reqInCurrentHalf_(r){
 function getNotifications(){
   const list=[];if(!requests||!requests.length)return list;
   if(user.role==='a'){
-    requests.filter(r=>reqFinal(r)==='جديد'&&(user.role==='a'||reqCat(r)==='صيانة')).slice(0,30).forEach(r=>list.push({type:'aw',icon:reqCat(r)==='صيانة'?'🔧':'📩',msg:`${esc(REQ_CATS[reqCat(r)].label)} جديد — ${esc(r.sname||'')}${r.location?' · '+esc(r.location):''}`}));
+    requests.filter(r=>reqFinal(r)==='جديد'&&(user.role==='a'||reqCat(r)==='صيانة')).slice(0,30).forEach(r=>list.push({type:'aw',icon:reqCat(r)==='صيانة'?'🔧':'📩',msg:`${esc((REQ_CATS[reqCat(r)]||{}).label||r.type||'طلب')} جديد — ${esc(r.sname||'')}${r.location?' · '+esc(r.location):''}`}));
     return list;
   }
   requests.filter(r=>String(r.sid)===String(user.id)).forEach(r=>{
@@ -1868,7 +1868,7 @@ function getNotifications(){
   return list;
 }
 function showNotifs(){
-  renderListModal('🔔 الاشعارات',getNotifications(),'لا توجد اشعارات جديدة');
+  renderListModal('🔔 الإشعارات',getNotifications(),'لا توجد إشعارات جديدة');
 }
 
 // ===== الحالات التي تحتاج مراجعة: مؤشرات أكاديمية (غياب عالٍ / درجات منخفضة) =====
@@ -1931,7 +1931,7 @@ function showReviewCases(){
 // توافق خلفي: أي استدعاء قديم لـ getAlerts يرجع الحالات
 function getAlerts(){return getReviewCases();}
 
-// ===== تحديث عدّادات الأزرار (اشعارات + حالات) =====
+// ===== تحديث عدّادات الأزرار (إشعارات + حالات) =====
 function updateNotifBadges(){
   try{
     const nb=document.getElementById('notifBadge');

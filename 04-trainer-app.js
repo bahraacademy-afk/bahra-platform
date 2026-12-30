@@ -912,7 +912,7 @@ const tPgs={
   home:()=>{
     const crs=uniqCourseNames(students);
     const avg=avgScoredNum(students);
-    const warns=students.filter(hasIssue).length;
+    const warns=typeof ntCount==='function'?ntCount():students.filter(hasIssue).length;
     // تحديد حالة المقرر: حالي إذا فيه ولو متدرب واحد حالته "حالي"
     const courseStatus=course=>{
       const ss=students.filter(s=>sameCourse(s.course,course));
@@ -941,7 +941,7 @@ const tPgs={
       <div class="mcard mc-b" onclick="showTrainerStat('students')" style="cursor:pointer"><div class="micon">👥</div><div class="mnum cb" data-target="${[...new Set(students.map(s=>s.sid))].length}">${[...new Set(students.map(s=>s.sid))].length}</div><div class="mlbl">إجمالي المتدربين</div></div>
       <div class="mcard mc-g" onclick="showTrainerStat('current')" style="cursor:pointer"><div class="micon">🟢</div><div class="mnum cg" data-target="${currentCrs.length}">${currentCrs.length}</div><div class="mlbl">مقررات حالية</div></div>
       <div class="mcard mc-r" onclick="showTrainerStat('avg')" style="cursor:pointer"><div class="micon">📊</div><div class="mnum ${avg>=70?'cg':avg>=60?'cy':'cr'}" data-target="${avg}" data-suffix="%">${avg}%</div><div class="mlbl">متوسط الدرجات</div></div>
-      <div class="mcard mc-y" onclick="showTrainerStat('alerts')" style="cursor:pointer"><div class="micon">⚠️</div><div class="mnum cy" data-target="${warns}">${warns}</div><div class="mlbl">اشعارات</div></div>
+      <div class="mcard mc-y" onclick="showTPage('alerts',document.getElementById('sn-alerts'))" style="cursor:pointer"><div class="micon">⚠️</div><div class="mnum cy" data-target="${warns}">${warns}</div><div class="mlbl">متدرب يحتاج متابعة</div></div>
     </div>
     <div class="stitle">🟢 مقرراتك الحالية ${currentCrs.length?`(${currentCrs.length})`:''}</div>
     ${currentCrs.length?currentCrs.map(c=>courseCard(c,false)).join(''):'<div class="alert ab"><span class="aicon">📭</span>لا توجد مقررات حالية الآن</div>'}
@@ -1174,9 +1174,9 @@ const tPgs={
     const grps=[...new Set([...hi,...lo,...wk].map(s=>s.grp))].sort((a,b)=>String(a).localeCompare(String(b),'ar',{numeric:true}));
     const none=(!hi.length&&!lo.length&&!wk.length);
     return `
-    <div class="stitle">الاشعارات والمتابعة</div>
+    <div class="stitle">الإشعارات والمتابعة</div>
     <div class="alert ab"><span class="aicon">ℹ️</span>أثناء الترم يُقاس المتدرب على <b>كل بند وحده</b> — البند الذي أقل من <b>${gradeAlertPct()}%</b> من درجته يظهر هنا. «أداء منخفض» لا تظهر إلا للمواد المنتهية.</div>
-    ${none?'<div class="alert as"><span class="aicon">✅</span>جميع المتدربين بحالة جيدة — لا توجد اشعارات</div>':
+    ${none?'<div class="alert as"><span class="aicon">✅</span>جميع المتدربين بحالة جيدة — لا توجد إشعارات</div>':
       grps.map(g=>{
         const gHi=hi.filter(s=>String(s.grp)===String(g));
         const gLo=lo.filter(s=>String(s.grp)===String(g));
