@@ -89,3 +89,8 @@ test('القروبات: قروب المقرر لأهله، والخاص بدعو
   const pub=g.ok('t1','lmsGroupSave',{name:'نادي',join:'open'}).scope; g.ok('s4','lmsGroupJoin',{id:pub.slice(2)}); g.ok('s4','lmsPostSave',{scope:pub,body:'مرحبا'}); });
 
 test('الملفات: الأنواع الخطرة والكبيرة تُرفض',()=>{ const g=make(); for(const n of ['a.html','b.svg','c.exe','noext'])deny(g.call('s1','lmsUpload',{...F,fileName:n})); deny(g.call('s1','lmsUpload',{...F,fileData:'A'.repeat(12e6)})); });
+
+test('حجب الدرجات العام يسري في الخادم على الواجبات والاختبارات',()=>{ const g=make(), id=assign(g), s=g.ok('s1','lmsSubmit',{id,body:'حل'}).sub; g.ok('t1','lmsGrade',{id:s.id,grade:7,note:'جيد'});
+  const x=exam(g,{questions:[{type:'tf',text:'س',ans:0,pts:1}]}), p=g.ok('s1','lmsExamStart',{id:x}); g.flags.hide=true;
+  A.equal(g.ok('s1','lmsExamSubmit',{id:p.attempt.id,answers:{}}).result.score,null); const a=g.ok('s1','lmsAssigns').items[0].sub; A.equal(a.grade,null); A.equal(a.note,'');
+  g.clock.skew=2*DAY; deny(g.call('s1','lmsExamReview',{id:p.attempt.id}),'held'); A.equal(g.ok('t1','lmsSubs',{id}).rows.find(r=>r.sub).sub.grade,7); g.flags.hide=false; A.equal(g.ok('s1','lmsAssigns').items[0].sub.grade,7); });

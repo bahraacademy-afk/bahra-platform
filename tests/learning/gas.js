@@ -33,11 +33,13 @@ function make(){
     Utilities:{getUuid:()=>crypto.randomUUID(),base64Decode:s=>[...Buffer.from(s,'base64')],base64Encode:b=>Buffer.from(b).toString('base64'),newBlob:(b,m,n)=>({b,getBytes:()=>b})},
     DriveApp:{createFolder:()=>({getId:()=>'fold',createFile:b=>{const id='d'+Object.keys(drive).length;drive[id]=b;return{getId:()=>id};}}),getFolderById:()=>ctx.DriveApp.createFolder(),getFileById:id=>({getBlob:()=>drive[id]})}});
   for(const f of ['06_Learning.gs','07_Learning_Auth.gs'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../../backend',f),'utf8'),ctx,{filename:f});
-  /* بديل دالة التوكن فقط: ما عداها هو الكود الحقيقي */
-  ctx.LMS_verifyToken_=t=>USERS[t]||null;
+  /* بدائل دوال Code.gs التي تستعملها 07_Learning_Auth.gs */
+  const flags={hide:false}; ctx.TAB={records:'سجل المقررات'}; ctx.ssOne_=()=>ss; ctx.safeValues_=n=>sheets[n]?sheets[n].r:[];
+  ctx.nameKey_=s=>String(s||'').replace(/^م\.\s*/,'').replace(/[أإآ]/g,'ا').replace(/\s+/g,''); ctx.gradesHidden_=pl=>pl.role==='s'&&flags.hide;
+  ctx.verifyToken_=t=>USERS[t]?{uid:USERS[t].id,role:USERS[t].role,name:USERS[t].name}:null; ctx.getSheet_=p=>JSON.parse(ctx.doGet({parameter:p}).t);
   ctx.doGet=e=>{ const u=USERS[e.parameter.token]; if(!u)return out('{"ok":false,"error":"invalid_token"}');
     return out(JSON.stringify({ok:true,values:sheets['سجل المقررات'].r.filter((r,i)=>!i||u.role==='a'||(u.role==='t'?r[6]===u.name:r[1]===u.id))})); };
   const call=(who,action,p)=>JSON.parse(ctx.LMS_tryHandle_({parameter:{},postData:{contents:JSON.stringify({...p,token:who,action})}}).getContent());
-  return {ctx,call,clock,sheets,drive,ok(...a){const r=call(...a);if(r.status!=='ok')throw new Error(a[1]+': '+r.msg);return r;}};
+  return {ctx,call,clock,flags,sheets,drive,ok(...a){const r=call(...a);if(r.status!=='ok')throw new Error(a[1]+': '+r.msg);return r;}};
 }
 module.exports={make,USERS,SEED,TERM};

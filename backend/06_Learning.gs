@@ -7,8 +7,8 @@
  *  الربط بسطرٍ واحد في أول doGet وأول doPost:
  *      var lms = LMS_tryHandle_(e); if (lms) return lms;
  *
- *  ثلاث دوالّ يحتاجها من بقية الخادم موجودة في 07_Learning_Auth.gs:
- *      LMS_verifyToken_(token) · LMS_ss_() · LMS_registryRowsFor_(u, token)
+ *  خمس دوالّ يحتاجها من بقية الخادم موجودة في 07_Learning_Auth.gs:
+ *      LMS_verifyToken_ · LMS_ss_ · LMS_sameName_ · LMS_registryAll_ · LMS_registryRowsFor_
  *
  *  قواعد لا تُكسر:
  *   • كل صلاحية تُفحص هنا. إخفاء زرٍّ في الواجهة ليس حماية.
@@ -102,7 +102,7 @@ function LMS_run_(act, p){
 function LMS_fail_(msg, code){ var e = new Error(msg); e.lms = true; e.code = code || ''; throw e; }
 
 /* ─────────────────────────── أدوات ─────────────────────────── */
-var LMS_MEMO = {};
+var LMS_MEMO = {}, LMS_HIDE = false;
 function LMS_id_(pre){ return pre + '_' + Utilities.getUuid().replace(/-/g, '').slice(0, 16); }
 function LMS_txt_(v, max, label, required){
   var s = String(v == null ? '' : v).replace(/\u0000/g, '').trim();
@@ -188,6 +188,7 @@ function LMS_user_(token){
   var v = LMS_verifyToken_(String(token || ''));
   if (!v || !v.id || ['s','t','a'].indexOf(v.role) < 0) LMS_fail_('انتهت الجلسة — سجّل الدخول من جديد', 'session');
   var u = {role:v.role, id:String(v.id).trim(), name:LMS_name_(v.name), token:String(token)};
+  LMS_HIDE = !!v.hide;                                       // موعد إظهار الدرجات العام يسري هنا أيضاً
   u.key = u.role + ':' + LMS_sid_(u.id);
   u.scope = LMS_scope_(u);
   if (!u.name) u.name = u.scope.name || u.id;
@@ -205,7 +206,7 @@ function LMS_scope_(u){
     var k = LMS_sec_(r[4], r[3], r[10]);
     if (!map[k]) map[k] = {k:k, code:String(r[4]).trim(), grp:String(r[3]).trim(), term:String(r[10] || '').trim(), course:LMS_name_(r[5]), own:false, n:0};
     map[k].n++;
-    if (u.role === 't' && LMS_name_(r[6]) === u.name) map[k].own = true;
+    if (u.role === 't' && LMS_sameName_(r[6], u.name)) map[k].own = true;
   }
   var sc = {name:nm, secs:Object.keys(map).map(function(k){ return map[k]; })};
   try { cache.put(ck, JSON.stringify(sc), 300); } catch (x) {}
@@ -510,7 +511,7 @@ function LMS_grps_(item){ return (item.secs || []).map(function(k){ return k.spl
 function LMS_assignOut_(u, a){
   return {id:a.id, code:a.code, course:a.course, secs:a.secs, grps:LMS_grps_(a), title:a.title, body:a.body, files:a.files || [], due:a.due, late:a.late, max:a.max, status:a.status, by:a.byName, at:a.at};
 }
-function LMS_subOut_(s){ return s && {id:s.id, body:s.body, files:s.files || [], at:s.at, isLate:s.isLate, status:s.status, grade:s.grade, note:s.note, gradedAt:s.gradedAt}; }
+function LMS_subOut_(s){ return s && {id:s.id, body:s.body, files:s.files || [], at:s.at, isLate:s.isLate, status:s.status, grade:LMS_HIDE ? null : s.grade, note:LMS_HIDE && s.status === 'graded' ? '' : s.note, gradedAt:s.gradedAt}; }
 function LMS_assignsList_(u){
   var subs = LMS_all_('subs'), out = [], sid = LMS_sid_(u.id), nOf = {};
   u.scope.secs.forEach(function(s){ nOf[s.k] = s.n; });
@@ -588,7 +589,7 @@ function LMS_examOut_(x){
   return {id:x.id, code:x.code, course:x.course, secs:x.secs, grps:LMS_grps_(x), title:x.title, body:x.body, opens:x.opens, closes:x.closes, mins:x.mins, tries:x.tries,
     shuffle:x.shuffle, show:x.show, showKey:x.showKey, released:x.released, max:x.max, count:x.count, status:x.status, by:x.byName, at:x.at};
 }
-function LMS_scoreOpen_(x){ return x.show === 'now' || (x.show === 'close' && Date.now() > x.closes) || (x.show === 'hold' && x.released); }
+function LMS_scoreOpen_(x){ return !LMS_HIDE && (x.show === 'now' || (x.show === 'close' && Date.now() > x.closes) || (x.show === 'hold' && x.released)); }
 /* مفتاح الإجابة: بعد إغلاق الاختبار للجميع فقط، وإلا نقله أول من ينتهي لمن بعده. */
 function LMS_keyOpen_(x){ return x.showKey && Date.now() > x.closes && LMS_scoreOpen_(x); }
 function LMS_tryOut_(x, t){
