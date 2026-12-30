@@ -152,14 +152,14 @@ function atlBuildSessions(scopeAll){
   }
   let list=[...sessions.values()];
   /* 👤 المرسل وتاريخ الإرسال: عمودان يُعرفان بعنوانيهما لا بموضعهما — إن لم يكتبهما
-     الخادم فلا نعرض محتوى عمودٍ آخر على أنه اسم أو تاريخ. ويُعتمد آخر إرسال للجلسة. */
+     الخادم فلا نعرض محتوى عمودٍ آخر على أنه اسم أو تاريخ. ويُعتمد أول إرسال للجلسة. */
   const hdr=(rows[0]||[]).map(h=>String(h||'').trim()), iBy=hdr.indexOf('المرسل'), iAt=hdr.indexOf('تاريخ الإرسال');
   if(iBy>-1||iAt>-1){
     const tms=v=>{const t=new Date(v).getTime();return isNaN(t)?0:t;};
     rows.slice(1).forEach(r=>{
       const S=sessions.get(atlFmtDate(r[5])+'|'+cnk_(r[2]||'')+'|'+String(r[4]||'').trim()+'|'+String(r[7]||'').replace(/\s+/g,''));
       const by=String(r[iBy]||'').trim(), at=String(r[iAt]||'').trim();
-      if(S&&(by||at)&&(!S.by&&!S.at||tms(at)>tms(S.at))){S.by=by;S.at=at;}
+      if(S&&(by||at)&&(!S.by&&!S.at||tms(at)<tms(S.at))){S.by=by;S.at=at;}
     });
   }
   // مدرب المادة من سجل المقررات — يُعرض بصفته هذه حين لا يكون المرسل محفوظاً
@@ -474,7 +474,10 @@ function lpSender(lp){
   return String((hit&&hit.name)||(lp&&lp.tname)||'').trim();
 }
 /* وقت الإرسال الفعلي — والمسودة وقت حفظها. */
-function lpWhen(lp){ return lpSentAt(prepIsDraft(lp)?lp.sentAt:(lp.submittedAt||lp.sentAt)); }
+function lpWhen(lp){
+  const parts=String(lp.sentAt||'').split(' · عُدّل ');     // الخادم يُلحق كل تعديل بعد التاريخ الأول
+  return lpSentAt(prepIsDraft(lp)?parts[parts.length-1]:(lp.submittedAt||parts[0]));
+}
 function sentLineHTML(name,when,lblName,lblWhen){
   return `<div class="cc-meta sent-line">${name?`<span>👤 ${lblName}: <b>${esc(name)}</b></span>`:''}${when?`<span>🕔 ${lblWhen}: <b>${esc(when)}</b></span>`:''}</div>`;
 }
