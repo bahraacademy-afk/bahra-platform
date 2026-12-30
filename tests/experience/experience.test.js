@@ -1,0 +1,58 @@
+/* تشغيل: python3 -m http.server 8123 ثم node tests/experience/experience.test.js — ببيانات وهمية بالكامل */
+const {chromium}=require('playwright'),m=require('./mock');
+const URL_=process.env.URL_||'http://localhost:8123/index.html';
+let bad=0; const ok=(n,v,x)=>{ if(!v)bad++; console.log((v?'✓ ':'✗ ')+n+(v?'':'  ← '+JSON.stringify(x))); };
+const pg=p=>p.evaluate(()=>window._curPg&&window._curPg.pg);
+async function open(b,role,phone){
+  const c=await b.newContext(phone?{viewport:{width:390,height:844},isMobile:true,hasTouch:true}:{viewport:{width:1366,height:850}});
+  await m.install(c,role); const p=await c.newPage(); p.errs=[]; p.on('pageerror',e=>{ if(!/^cb_/.test(e.message))p.errs.push(e.message); });
+  p.on('console',x=>{ if(/^\[ux:/.test(x.text()))p.errs.push(x.text()); });
+  const t=Date.now(); await p.goto(URL_); await p.waitForFunction(()=>window._curPg&&!document.getElementById('splash'),null,{timeout:9000}); p.ms=Date.now()-t; await p.waitForTimeout(150); return p;
+}
+const go=(p,r,x)=>p.evaluate(([r,x])=>window['show'+r+'Page'](x,null),[r,x]).then(()=>p.waitForTimeout(200));
+async function trainer(b){
+  const p=await open(b,'t',true); ok('المدرب: الفتح أسرع من ٢٫٥ث',p.ms<2500,p.ms);
+  await p.tap('.ux-today [data-att="أساسيات الإلكترونيات"]'); await p.waitForTimeout(200);
+  ok('«حضّر الآن» يفتح التحضير',await pg(p)==='attendance');
+  ok('والمادة المختارة نفسها',await p.textContent('.ux-tab.on span')==='أساسيات الإلكترونيات');
+  ok('مادة واحدة معروضة',await p.$$eval('.att-grid',a=>a.filter(x=>x.offsetParent).length)===1);
+  await p.locator('.ux-bar:visible .btn-out').tap(); await p.locator('.att-card:visible .amk-a').first().tap(); await p.waitForTimeout(80);
+  let s=await p.locator('.ux-sum:visible').textContent(); ok('عدّاد الحضور صحيح',/11 حاضر/.test(s)&&/1 غائب/.test(s)&&/اكتمل/.test(s),s);
+  await p.evaluate(()=>repaintCurrentPageQuiet()); await p.waitForTimeout(80);
+  ok('إعادة الرسم تحفظ المادة والعلامات',await p.textContent('.ux-tab.on span')==='أساسيات الإلكترونيات'&&/11 حاضر/.test(await p.locator('.ux-sum:visible').textContent())&&await p.$$eval('.ux-tabs',a=>a.length)===1);
+  const box=await p.locator('.ux-bar:visible').boundingBox(), nav=await p.locator('#mobNav').boundingBox(); ok('زر الحفظ ظاهر فوق الشريط السفلي',box.y+box.height<=nav.y+1&&box.y>0,[box,nav]);
+  await p.goBack(); await p.waitForTimeout(200); ok('زر الرجوع يعيد للرئيسية',await pg(p)==='home',await pg(p));
+  await go(p,'T','grades'); const i=p.locator('.grade-input:visible');
+  await i.nth(0).tap(); await p.keyboard.type('25'); await p.keyboard.press('Enter');
+  ok('Enter ينقل للمتدرب التالي في البند نفسه',await p.evaluate(()=>{const a=[...document.querySelectorAll('.grade-input')].filter(x=>x.offsetParent);return a.indexOf(document.activeElement)})===3);
+  await p.keyboard.type('99'); s=await p.locator('.ux-sum:visible').textContent(); ok('درجة فوق الحد تُنبَّه',/أعلى درجة لهذا البند 30/.test(s),s);
+  await p.keyboard.press('Control+a'); await p.keyboard.type('20'); s=await p.locator('.ux-sum:visible').textContent(); ok('عدد غير المحفوظ',/2 تغييرات/.test(s),s);
+  await go(p,'T','students'); ok('الانتقال مع درجات لم تُحفظ يسأل',await pg(p)==='grades'&&!!await p.$('#uxLeave'));
+  await p.tap('[data-stay]'); ok('والبقاء يحفظ المكتوب',await i.nth(0).inputValue()==='25');
+  await p.goBack(); await p.waitForTimeout(200); ok('والرجوع كذلك يسأل',!!await p.$('#uxLeave')&&await pg(p)==='grades');
+  await p.tap('[data-go]'); await p.waitForTimeout(200); ok('والمغادرة تعمل',await pg(p)==='home',await pg(p));
+  ok('المدرب بلا أخطاء',!p.errs.length,p.errs); await p.context().close();
+}
+async function admin(b){
+  const p=await open(b,'a'); await p.keyboard.press('Control+k'); await p.keyboard.type('44103');
+  ok('البحث يجد المتدرب برقمه',/يوسف/.test(await p.textContent('.ux-find-i')));
+  await p.keyboard.press('Enter'); await p.waitForTimeout(150); ok('ويفتح ملفه',!!await p.$('#studentModal'));
+  await p.keyboard.press('Escape'); await p.waitForTimeout(250); ok('Esc يغلق النافذة',!await p.$('#studentModal'));
+  await go(p,'A','reports'); await go(p,'A','accounts'); ok('القائمة الجانبية تتبع الصفحة',await p.evaluate(()=>document.querySelector('.sitem.active').id)==='sn-accounts');
+  await p.evaluate(()=>showStudentDetail('44101')); await p.goBack(); await p.waitForTimeout(250);
+  ok('الرجوع يغلق النافذة ولا يغادر الصفحة',!await p.$('#studentModal')&&await pg(p)==='accounts',await pg(p));
+  await p.goBack(); await p.waitForTimeout(200); ok('ثم يعيد للصفحة السابقة',await pg(p)==='reports',await pg(p));
+  for(const x of await p.evaluate(()=>window._mobPages.pages))await go(p,'A',x);
+  ok('كل صفحات الإدارة بلا أخطاء',!p.errs.length,p.errs); await p.context().close();
+}
+async function student(b){
+  const p=await open(b,'s',true); ok('التفاصيل مطوية في الرئيسية',await p.$$eval('.ux-fold',a=>a.length)>0);
+  await go(p,'S','schedule'); ok('جدول اليوم كقائمة',await p.$$eval('.ux-day li',a=>a.length)===3&&!await p.isVisible('.sch-wrap'));
+  await p.tap('.ux-week'); ok('والأسبوع كامل بضغطة',await p.isVisible('.sch-wrap'));
+  await p.tap('#uxAsst'); await p.waitForTimeout(300); const a=await p.locator('#assistPanel').boundingBox(); ok('المساعد يفتح داخل الشاشة',a&&a.y>=0&&a.y+a.height<=844&&a.x>=0,a);
+  await p.evaluate(()=>toggleAssist(false));
+  await p.tap('#mniMore'); await p.waitForTimeout(120); ok('أيقونات «المزيد»',await p.$$eval('#moreMenu button svg',x=>x.length)>=5); await p.goBack(); await p.waitForTimeout(150); ok('الرجوع يغلق «المزيد»',!await p.$('#moreMenu'));
+  for(const x of await p.evaluate(()=>window._mobPages.pages)){ await go(p,'S',x); const o=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth); if(o>0)ok('عرض '+x,false,o); }
+  ok('كل صفحات المتدرب بلا أخطاء',!p.errs.length,p.errs); await p.context().close();
+}
+(async()=>{ const b=await chromium.launch(); try{ await Promise.all([trainer(b),admin(b),student(b)]); }finally{ await b.close(); } console.log(bad?bad+' فشل':'نجحت كلها'); process.exit(bad?1:0); })().catch(e=>{console.error(e);process.exit(1)});

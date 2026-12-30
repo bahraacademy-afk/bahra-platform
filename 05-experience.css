@@ -1,0 +1,143 @@
+/* ============================================================
+   ✨ طبقة تجربة المستخدم — تُحمَّل بعد ملفات التنسيق الأصلية
+   وتعمل مع 10-experience.js. الألوان من رموز الهوية نفسها.
+   ============================================================ */
+
+/* ① السرعة: تظهر الصفحة كاملة فوراً */
+#splash{transition:opacity .22s ease,visibility .22s!important}
+.anim-up,.anim-scale,.anim-right{opacity:1!important;transform:none!important;animation:none!important}
+.att-card,.att-card:hover{transform:none!important;transition:border-color .15s,background .15s!important}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* ② الأيقونات */
+.ux-ic{width:20px;height:20px;flex-shrink:0;display:block}
+.sicon{display:inline-flex;justify-content:center}
+.mni .mni-ico{height:22px}.mni .mni-ico .ux-ic{width:22px;height:22px;margin:auto}
+#moreMenu button span .ux-ic{width:24px;height:24px;margin:auto}
+.topbar .tb-right .tb-ic:not(.ux-asst),.topbar .tb-right .notif-btn,.topbar #themeBtn,.topbar #thmPickBtn,.topbar #txBtn{font-size:0!important;color:var(--muted)}
+.tb-right .tb-ic:not(.ux-asst)::before,.tb-right .notif-btn::before,#txBtn::before{content:'';width:20px;height:20px;background:currentColor;-webkit-mask:var(--ux-i) center/contain no-repeat;mask:var(--ux-i) center/contain no-repeat}
+.tb-right .notif-badge{font-size:11px}
+.tb-right .tb-ic:hover,.tb-right .notif-btn:hover,#txBtn:hover{color:var(--text)}
+#refreshBtn{--ux-i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 5v5h-5M4 19v-5h5'/%3E%3Cpath d='M19 10A8 8 0 0 0 5 8M5 14a8 8 0 0 0 14 2'/%3E%3C/svg%3E")}
+#themeBtn{--ux-i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 14A8.5 8.5 0 0 1 10 4a8.5 8.5 0 1 0 10 10z'/%3E%3C/svg%3E")}
+#thmPickBtn{--ux-i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 3a9 9 0 1 0 0 18c1.500 0 2-1 1.500-2-.7-1.500.3-3 2-3H18a3 3 0 0 0 3-3c0-5.500-4-10-9-10z'/%3E%3Cpath d='M7.500 12v.1M9.500 8v.1M14 7.500v.1'/%3E%3C/svg%3E")}
+#reviewBtn{--ux-i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M12 4l9 16H3z'/%3E%3Cpath d='M12 10v4M12 17v.1'/%3E%3C/svg%3E")}
+.notif-btn[onclick*="showNotifs"]{--ux-i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 17V11a6 6 0 0 1 12 0v6l1.5 1.5h-15z'/%3E%3Cpath d='M10 21h4'/%3E%3C/svg%3E")}
+#delegBtn{--ux-i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Crect x='5' y='4' width='14' height='17' rx='2'/%3E%3Cpath d='M9 3h6v3H9zM9 11h6M9 15h4'/%3E%3C/svg%3E")}
+#txBtn{--ux-i:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Ccircle cx='12' cy='12' r='9'/%3E%3Cpath d='M3 12h18M12 3c3 3 3 15 0 18M12 3c-3 3-3 15 0 18'/%3E%3C/svg%3E")}
+
+/* ③ لوحة المفاتيح: يُرى دائماً أين أنت */
+:where(button,a,[role=button],[tabindex],input,select,textarea,summary):focus-visible{outline:2px solid var(--acc-b)!important;outline-offset:2px}
+
+/* ④ البحث السريع والمساعد في الشريط العلوي */
+.ux-findbtn{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;border-radius:11px;border:1px solid var(--border);background:var(--card);color:var(--muted);font:600 13px Tajawal,sans-serif;cursor:pointer}
+.ux-findbtn:hover{color:var(--text);border-color:var(--acc-b)}
+.ux-findbtn kbd{font:600 11px system-ui;border:1px solid var(--border);border-radius:5px;padding:1px 5px;direction:ltr}
+.ux-findbtn .ux-ic{width:18px;height:18px}
+.topbar .tb-right .ux-asst{display:none!important}
+.ux-find{position:fixed;inset:0;z-index:10040;background:rgba(6,12,22,.62);display:flex;justify-content:center;align-items:flex-start;padding:9vh 16px 16px}
+.ux-find-box{width:100%;max-width:600px;max-height:76vh;display:flex;flex-direction:column;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:18px;overflow:hidden;box-shadow:0 24px 60px rgba(0,0,0,.45)}
+.ux-find-in{display:flex;align-items:center;gap:10px;padding:10px 16px;border-bottom:1px solid var(--border);color:var(--muted)}
+.ux-find-in input{flex:1;min-width:0;height:44px;border:0!important;background:none!important;color:var(--text);font:500 16px Tajawal,sans-serif;outline:0!important;box-shadow:none!important}
+.ux-find-in input::-webkit-search-cancel-button{display:none}
+.ux-find-x{border:0;background:none;color:var(--acc-b);font:700 13px Tajawal,sans-serif;cursor:pointer;min-height:40px}
+.ux-find-list{overflow-y:auto;padding:6px 8px 12px;overscroll-behavior:contain}
+.ux-find-k{font-size:12px;font-weight:700;color:var(--muted);padding:12px 10px 5px}
+.ux-find-i{display:flex;align-items:center;gap:12px;width:100%;min-height:48px;padding:7px 10px;border:0;border-radius:11px;background:none;color:var(--text);text-align:start;font-family:Tajawal,sans-serif;cursor:pointer}
+.ux-find-i .ux-ic{color:var(--muted)}
+.ux-find-i span{min-width:0}.ux-find-i b{display:block;font-size:14px;font-weight:600}.ux-find-i small{font-size:12px;color:var(--muted)}
+.ux-find-i[aria-selected=true],.ux-find-i:hover{background:color-mix(in srgb,var(--brand-1) 17%,transparent)}
+.ux-find-0{padding:34px 18px;text-align:center;color:var(--muted);font-size:14px;line-height:1.8}
+.ux-ask{z-index:10060!important}
+.ux-ask-t{font-size:17px;font-weight:800;margin-bottom:6px}.ux-ask-p{font-size:14px;color:var(--muted);line-height:1.8;margin:0 0 18px}
+.ux-ask-b{display:flex;gap:10px;flex-wrap:wrap}.ux-ask-b .btn{flex:1 1 140px}
+
+/* ⑤ شريط المناسبة في الرئيسية فقط: كان يأخذ أعلى كل صفحة */
+body:not([data-ux-page=home]):not([data-ux-page=overview]) #thmRibbon{display:none!important}
+
+/* ⑥ بطاقة اليوم وما يحتاج متابعة */
+.ux-today,.ux-day{background:var(--card);border:1px solid var(--border);border-radius:18px;padding:16px 18px;margin-bottom:16px}
+.ux-today header{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin-bottom:10px}
+.ux-today h2{font-size:17px;font-weight:800;margin:0;color:var(--text)}.ux-today header span{font-size:13px;color:var(--muted)}
+.ux-today ol,.ux-day ol{list-style:none;margin:0;padding:0}
+.ux-today li,.ux-day li{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--border)}
+.ux-today li:first-child,.ux-day li:first-child{border-top:0}
+.ux-today li>div,.ux-day li>div{flex:1;min-width:0}
+.ux-today time,.ux-day time{flex:0 0 74px;font-size:12.5px;line-height:1.55;color:var(--muted);font-variant-numeric:tabular-nums}
+.ux-today li b,.ux-day li b{display:block;font-size:15px;font-weight:700}.ux-today li small,.ux-day li small{font-size:12.5px;color:var(--muted)}
+.ux-today li .btn{flex-shrink:0}
+.ux-none{color:var(--muted);font-size:14px;margin:6px 0 12px}
+.ux-needs{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px}
+.ux-need{display:flex;align-items:center;gap:12px;width:100%;min-height:54px;padding:10px 14px;margin-top:4px;border-radius:13px;border:1px solid color-mix(in srgb,var(--acc-y) 38%,transparent);background:color-mix(in srgb,var(--acc-y) 11%,transparent);color:var(--text);font:500 14px Tajawal,sans-serif;text-align:start;cursor:pointer}
+.ux-need .ux-ic{color:var(--acc-y)}.ux-need b{font-size:18px;font-weight:800;margin-inline-end:3px}
+.ux-need.zero{border-color:var(--border);background:none;color:var(--muted)}.ux-need.zero .ux-ic{color:var(--muted)}
+.ux-quick{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;margin-top:14px}
+#mcontent>.ux-quick{margin:0 0 16px}
+.ux-quick button{display:flex;align-items:center;justify-content:center;gap:9px;min-height:50px;padding:8px;border:1px solid var(--border);border-radius:13px;background:var(--card2-soft);color:var(--text);font:600 13px Tajawal,sans-serif;cursor:pointer}
+.ux-quick .ux-ic{color:var(--acc-b)}
+.ux-quick button:hover{border-color:var(--acc-b)}
+
+/* المحتوى كان حاوية تمرير مستقلة فلا يثبت داخله أي شريط */
+.mcontent{overflow-x:clip!important;overflow-y:visible!important}
+.rq-controls{position:static!important}.sch-palette{top:84px!important}
+
+/* ⑦ اختيار المادة + شريط الحفظ الثابت */
+.ux-off{display:none!important}
+.ux-tabs{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;margin-bottom:8px;scrollbar-width:none}
+.ux-tabs::-webkit-scrollbar{display:none}
+.ux-tab{display:inline-flex;align-items:center;gap:7px;flex-shrink:0;min-height:44px;padding:0 16px;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--muted);font:600 14px Tajawal,sans-serif;cursor:pointer}
+.ux-tab i{font-style:normal;font-size:12px;font-weight:700}.ux-tab i:empty{display:none}
+.ux-tab.done i{color:var(--acc-g)}
+.ux-tab.on{background:var(--brand-1);border-color:var(--brand-1);color:#fff}.ux-tab.on i{color:#fff}
+.ux-bar{position:sticky;bottom:0;z-index:40;display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:14px 0 0!important;padding:12px 14px!important;background:var(--bg2)!important;border:1px solid var(--border)!important;border-radius:14px;box-shadow:0 -8px 24px rgba(0,0,0,.18)}
+.ux-sum{flex:1 1 220px;font-size:13.5px;color:var(--muted);line-height:1.6}
+.ux-sum b{font-size:16px;margin-inline-start:6px}.ux-sum .g{color:var(--acc-g)}.ux-sum .y{color:var(--acc-y)}.ux-sum .r{color:var(--acc-r)}
+.ux-sum em{font-style:normal;font-weight:700;color:var(--acc-y);margin-inline-start:10px}.ux-sum em.ok{color:var(--acc-g)}.ux-sum em.bad{color:var(--acc-r)}
+.ux-sum em:first-child{margin:0}
+.grade-input.ux-bad{border-color:var(--acc-r)!important;background:color-mix(in srgb,var(--acc-r) 14%,transparent)!important}
+.att-card.ux-marked{border-color:color-mix(in srgb,var(--acc-g) 40%,var(--border))}
+
+/* ⑧ الجداول العريضة: الاسم ثابت أثناء السحب، بلا ظلّ يغطّي الأرقام */
+.gtable{background-image:none!important}.gtable::after{display:none!important}
+.gtable table[data-stick="1"] :is(td,th):nth-child(1),.gtable table[data-stick="2"] :is(td,th):nth-child(2),.gtable table[data-stick="3"] :is(td,th):nth-child(3){position:sticky;inset-inline-start:0;z-index:2;background:var(--bg2)!important}
+.gtable table[data-stick] td[colspan]{position:static}
+
+/* ⑨ طيّ التفاصيل في الرئيسية */
+.ux-fold{margin-top:10px;border-top:1px solid var(--border)}
+.ux-fold>summary{display:flex;align-items:center;min-height:42px;font-size:13px;font-weight:600;color:var(--acc-b);cursor:pointer;list-style:none}
+.ux-fold>summary::-webkit-details-marker{display:none}
+.ux-fold>summary::after{content:'';width:7px;height:7px;margin-inline-start:9px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+.ux-fold[open]>summary::after{transform:translateY(2px) rotate(225deg)}
+
+@media(max-width:860px){
+  /* المساعد في الشريط العلوي: كان يغطي أسماء المتدربين وحقول الدرجات */
+  .ux-findbtn{width:42px;height:42px;padding:0;justify-content:center}.ux-findbtn span,.ux-findbtn kbd{display:none}
+  .ux-findbtn .ux-ic,.ux-asst .ux-ic{width:20px;height:20px}
+  .topbar .tb-right .ux-asst{display:inline-flex!important;color:var(--acc-b)}
+  #assistFab{display:none!important}
+  .ux-find{padding:0}.ux-find-box{max-width:none;max-height:none;height:100dvh;border:0;border-radius:0}
+  /* أرقام الملخّص في سطرين بدل نصف شاشة */
+  .metrics .mcard{display:grid;grid-template-columns:auto 1fr;column-gap:11px;align-items:center;padding:12px 14px!important;min-height:0}
+  .metrics .mcard .micon{grid-row:1/3;margin:0!important}
+  .metrics .mcard .mnum{font-size:20px!important;line-height:1.2}
+  .ux-today,.ux-day{padding:14px}
+  .ux-today time,.ux-day time{flex-basis:62px}
+  /* الدور ظاهر في أيقونة الحساب، وتغيير الرمز داخلها */
+  body[data-ux-page=home] .banner:has(+.ux-today)>div:last-child:not(:first-child),body[data-ux-page=overview] .banner:has(+.ux-today) .bpill{display:none!important}
+  .ux-days{gap:5px}.ux-days .ux-tab{flex:1 0 auto;flex-direction:column;justify-content:center;gap:0;min-height:50px;padding:0 9px;font-size:13px}.ux-days .ux-tab i{font-size:10.5px;font-weight:500}
+  .ux-quick button{flex-direction:column;gap:5px;min-height:70px;font-size:12px;line-height:1.35;padding:8px 4px}
+  /* التحضير: صفّ لكل متدرب بأزرار تتسع للإبهام */
+  .att-grid{grid-template-columns:1fr!important;gap:8px}
+  .att-card{padding:11px 13px}
+  .att-name{font-size:15px;margin:0}.att-id{margin-bottom:0}
+  .att-marks{gap:7px;margin-top:9px}
+  .att-marks .amk{flex:1;min-height:44px;font-size:13.5px;white-space:nowrap;flex-direction:row}
+  .ux-bar{bottom:calc(70px + env(safe-area-inset-bottom));padding:10px 12px!important}
+  .ux-bar .ux-sum{flex-basis:100%}.ux-bar .btn{flex:1;min-width:0}
+  .grade-input{min-height:44px;font-size:16px!important}
+  .mcontent{padding-bottom:110px!important}
+}
+/* أزرار كانت بيضاء ساطعة في الوضع الليلي على الجوال */
+@media(max-width:700px){body:not(.light-mode) .rq-actions .btn-out{background:var(--card2)!important;color:var(--text)!important;border-color:var(--border)!important}}
+/* آخر بنود القائمة الجانبية كانت تحت أيقونة المساعد */
+@media(min-width:861px){.sidebar{padding-bottom:96px!important}}
