@@ -1,6 +1,6 @@
 // ===== STUDENT APP =====
 function buildStudentApp(){
-  const SPAGES=['home','news','courses','performance','schedule','library','record','services','attachments','profile'];
+  const SPAGES=['home','news','community','courses','assigns','exams','performance','schedule','library','record','services','attachments','profile'];
   document.getElementById('sidebar').innerHTML=navHTML('s',SPAGES);
   buildMobNav('s',SPAGES);
   showSPage('home',null);
@@ -27,7 +27,9 @@ function navHTML(r,pages){
     library:{icon:'📚',lbl:'المكتبة'},
     requests:{icon:'📋',lbl:'الطلبات والمتابعة'},
     maintenance:{icon:'🧰',lbl:'الصيانة'},
-    news:{icon:'📰',lbl:'الأخبار والإعلانات'}
+    news:{icon:'📰',lbl:'الأخبار والإعلانات'},
+    community:{icon:'💬',lbl:'المجتمع والقروبات'},
+    assigns:{icon:'📤',lbl:'الواجبات'},exams:{icon:'🧪',lbl:'الاختبارات'}
   };
   const ac=r==='s'?'active':r==='t'?'active at':'active aa';
   const secs=NAV_SECS[r]||{}, ovr=NAV_LBL_OVR[r]||{};
@@ -48,8 +50,8 @@ const NAV_SECS={
 };
 
 function buildMobNav(r,pages){
-  const map={home:'🏠',courses:'📚',performance:'📊',schedule:'📅',profile:'👤',students:'👥',attendance:'✅',attlog:'🗂️',lesson:'📝',lessons:'📚',grades:'📝',alerts:'🔔',attachments:'📎',overview:'🏠',graduates:'🎓',all_students:'🎓',all_courses:'📚',reports:'📊',services:'📝',requests:'📋',dashboard:'📈',accounts:'👥',settings:'⚙️',library:'📚',record:'🏅',manage_courses:'📖',maintenance:'🧰',news:'📰'};
-  const lbls={home:'الرئيسية',courses:'مقرراتي',performance:'أدائي',schedule:'جدولي',profile:'ملفي',students:'الفصول',attendance:'الحضور',attlog:r==='a'?'متابعة التدريب':'سجل الغياب اليومي',lesson:'تحضير الدروس',lessons:'تحاضير المدربين',graduates:'الخريجون',grades:'الدرجات',alerts:'اشعارات',attachments:'مرفقات',overview:'الرئيسية',all_students:'المتدربون',all_courses:'المقررات',reports:'تقارير',services:'الخدمات',requests:'الطلبات',dashboard:'الأوائل',accounts:'الأشخاص',settings:'الإعدادات',library:'المكتبة',record:'السجل',manage_courses:'المقررات',maintenance:'الصيانة',news:'الأخبار'};
+  const map={home:'🏠',courses:'📚',performance:'📊',schedule:'📅',profile:'👤',students:'👥',attendance:'✅',attlog:'🗂️',lesson:'📝',lessons:'📚',grades:'📝',alerts:'🔔',attachments:'📎',overview:'🏠',graduates:'🎓',all_students:'🎓',all_courses:'📚',reports:'📊',services:'📝',requests:'📋',dashboard:'📈',accounts:'👥',settings:'⚙️',library:'📚',record:'🏅',manage_courses:'📖',maintenance:'🧰',news:'📰',community:'💬',assigns:'📤',exams:'🧪'};
+  const lbls={home:'الرئيسية',courses:'مقرراتي',performance:'أدائي',schedule:'جدولي',profile:'ملفي',students:'الفصول',attendance:'الحضور',attlog:r==='a'?'متابعة التدريب':'سجل الغياب اليومي',lesson:'تحضير الدروس',lessons:'تحاضير المدربين',graduates:'الخريجون',grades:'الدرجات',alerts:'اشعارات',attachments:'مرفقات',overview:'الرئيسية',all_students:'المتدربون',all_courses:'المقررات',reports:'تقارير',services:'الخدمات',requests:'الطلبات',dashboard:'الأوائل',accounts:'الأشخاص',settings:'الإعدادات',library:'المكتبة',record:'السجل',manage_courses:'المقررات',maintenance:'الصيانة',news:'الأخبار',community:'المجتمع',assigns:'الواجبات',exams:'الاختبارات'};
   window._mobPages={pages,role:r,map,lbls,active:pages[0]};
   // ⭐ الصفحات الأربع الأكثر استخداماً لكل دور في الشريط السفلي، والباقي في «المزيد»
   const PRIMARY={s:['home','courses','schedule','services'],

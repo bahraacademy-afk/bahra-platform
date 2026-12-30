@@ -8,7 +8,7 @@ function uniqCourseNames(list){
   return [...m.values()];
 }
 function buildTrainerApp(){
-  const TPAGES=['home','news','attendance','grades','attlog','lesson','students','schedule','library','requests','alerts','attachments'];
+  const TPAGES=['home','news','community','attendance','grades','attlog','lesson','assigns','exams','students','schedule','library','requests','alerts','attachments'];
   document.getElementById('sidebar').innerHTML=navHTML('t',TPAGES);
   buildMobNav('t',TPAGES);
   showTPage('home',null);
