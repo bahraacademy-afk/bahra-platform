@@ -644,6 +644,7 @@ async function mtProcess(){
 function handleTextNode(node){
   const raw=node.textContent;const txt=raw.trim();
   if(!txt)return;
+  if(node.parentElement&&node.parentElement.closest('[data-notx]'))return;   // 🔒 كلام المستخدمين لا يُرسل لخدمة الترجمة
   const tr=txText(txt);
   if(tr!==null){ if(node._txOrig===undefined){node._txOrig=raw;_txNodes.push(node);} node.textContent=raw.replace(txt,tr); return; }
   if(currentLang==='en'&&isArabicText(txt)){
