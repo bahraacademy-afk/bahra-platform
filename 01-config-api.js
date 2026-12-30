@@ -1276,6 +1276,7 @@ const BOOT_TTL=90*1000;                     // حمولة الإقلاع صال�
 let REQ_FLOW_FROM_BOOT=false;
 function setBootPayload(bp){
   if(!bp||!bp.sheets){ BOOT_SHEETS=null; return false; }
+  if(bp.idem)SERVER_IDEM=true;
   BOOT_SHEETS=bp.sheets; BOOT_AT=Date.now();
   if(bp.flow&&bp.flow.cats)REQ_FLOW=cleanRequestFlow(bp.flow);
   if(bp.termLocks)TERM_LOCKS=bp.termLocks;
@@ -1358,6 +1359,7 @@ async function bootLoadCore_(){
       if(!/network/i.test(String(e&&e.message))||SESSION.token!==tok)throw e;
       await new Promise(r=>setTimeout(r,1200)); d=await ask();
     }
+    if(d&&d.error==='read_failed'){ await new Promise(r=>setTimeout(r,1500)); d=await ask(); }   // تعثّر الشيت لحظياً
     /* حُفظ شيء والقراءة في الطريق ⇒ الحمولة أقدم من الحفظ. نطلبها مرة ثانية
        بدل أن تعود الشاشة لحظياً إلى ما قبل الحفظ. */
     if(d&&d.ok&&ep!==_sheetEpoch&&SESSION.token===tok){ ep=_sheetEpoch; d=await ask(); }
@@ -1406,6 +1408,12 @@ function isWriteAct_(params){
   if(params.dryRun||params.dry)return false;                       // معاينة لا تكتب
   return !/"dry(Run)?":(true|"1")/.test(String(params.data||''));
 }
+/* 🔁 رقم لكل عملية يُرسل معها. الخادم الجديد (idem) ينفّذ الرقم مرة واحدة ويعيد
+   النتيجة نفسها إن وصله ثانية ⇒ أي حفظ تأخّر ردّه يُعاد بأمان بلا تكرار. */
+let SERVER_IDEM=false;
+function newReqId_(){ return 'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,12)+(newReqId_.n=(newReqId_.n||0)+1); }
+function withReqId_(p){ return isWriteAct_(p)&&!p.reqId?Object.assign({},p,{reqId:newReqId_()}):p; }
+function onceSafe_(p){ return SERVER_IDEM&&!!p.reqId&&p.action!=='uploadFile'; }
 const _lateWrites_=new Map();             // فعلٌ انتهت مهلته قبل أن يصل ردّه
 function guardWrite_(params,p){
   if(!isWriteAct_(params))return p;
@@ -1450,7 +1458,7 @@ async function fetchSheet(range, opts){
   const p=(async()=>{
     try{
       const d=await callServer(AUTH_URL,{action:'getSheet',range:range,token:SESSION.token});
-      if(d&&d.ok===false){ if(SESSION_ERR_RE_.test(String(d.error||d.msg||''))) throw new Error('session'); return []; }
+      if(d&&d.ok===false){ if(SESSION_ERR_RE_.test(String(d.error||d.msg||''))) throw new Error('session'); if(d.error==='read_failed')throw new Error('read_failed'); return []; }
       const vals=(d&&d.values)||[];
       if(ep===_sheetEpoch)_sheetMemCache.set(key,{t:Date.now(),v:vals});
       if(SESSION.token===tok)_sheetLastGood.set(key,vals);
@@ -1683,17 +1691,14 @@ async function callWrite(action, payload, opts){
   }
   window._writeInFlight = (window._writeInFlight || 0) + 1;
   clearSheetMemCache();
-  const body = Object.assign({token:SESSION.token, action:action}, payload);
+  const body = withReqId_(Object.assign({token:SESSION.token, action:action}, payload));
   opts = Object.assign({}, opts, {_sent:payload});
   let lastErr = null;
   try{
     try{
       const hasFile = !!(body.fileData || (Array.isArray(body.records) && body.records.some(x=>x&&x.fileData)));
       const postMs = opts.postMs || (hasFile || action==='uploadFile' || action==='addRequest' ? 90000 : 45000);
-      const send=()=>postJSONRead(SCRIPT_URL, body, postMs);
-      let r = await send();
-      /* الخادم مشغول بحفظ شخص آخر (قفل الكتابة) ⇒ رفضٌ لم يُنفَّذ، فالإعادة آمنة */
-      for(let i=0;i<3&&isBusyReply_(r);i++){ await new Promise(x=>setTimeout(x,1500*(i+1))); r = await send(); }
+      const r = await postJSONRead(SCRIPT_URL, body, postMs);
       if (r){ WRITE_POST_OK=true; document.getElementById('writeWarn')?.remove(); return _afterWriteResult(r, opts); }
     }catch(e){
       lastErr = e;
@@ -1711,7 +1716,7 @@ async function callWrite(action, payload, opts){
       return {status:'error', msg:'تعذّر الاتصال بالخادم', hint:writeFailHint(lastErr)};
     }
     try{
-      const jr = await (opts.jsonpMs ? jsonpTo(SCRIPT_URL, {token:SESSION.token, action:action, data:data}, opts.jsonpMs) : jsonpCall({action:action, data:data}));
+      const jr = await (opts.jsonpMs ? jsonpTo(SCRIPT_URL, {token:SESSION.token, action:action, data:data, reqId:body.reqId}, opts.jsonpMs) : jsonpCall({action:action, data:data, reqId:body.reqId}));
       return _afterWriteResult(jr, opts);
     }catch(e2){ return {status:'error', msg:'تعذّر الاتصال بالخادم', hint:writeFailHint(lastErr||e2)}; }
   }finally{
@@ -1746,7 +1751,7 @@ async function writeChunked(action, recs, lastErr){
 window.callWrite=callWrite; window.writeChunked=writeChunked; window.writeFailHint=writeFailHint;
 
 // ===== قراءة عامة: القناة الداخلية أولاً، وJSONP للنسخة الخارجية =====
-function jsonpCall(params){ return withRetry(()=>jsonpCallOnce(params),2); }
+function jsonpCall(params){ params=withReqId_(params); return withRetry(()=>jsonpCallOnce(params),2); }
 function jsonpCallOnce(params){
   params=Object.assign({token:SESSION.token},params);
   const wr=isWriteAct_(params);
@@ -1810,19 +1815,26 @@ function postJSONRead(url,params,msTimeout){
   /* الشيت الكبير يكتب في أكثر من ١٢ ثانية: كانت المهلة تنتهي والخادم ما زال
      يحفظ، فيُقال «تعذّر الحفظ» ويُعاد الإرسال. */
   if(!msTimeout)msTimeout=isWriteAct_(params)?(params.fileData?90000:45000):25000;
+  params=withReqId_(params);
   return guardWrite_(params,postRetry_(url,params,msTimeout));
 }
 /* انقطاع لحظي أو صفحة خطأ عابرة من Google ⇒ محاولة ثانية صامتة قبل أي رسالة،
    لما تَأمن إعادته فقط: قراءة، أو كتابة تُحدِّث بالمفتاح. الدخول ورمز التحقق
    والتسجيل الجديد لا تُعاد، والمهلة المنتهية لا تُعاد. */
 async function postRetry_(url,params,ms){
-  try{ return await postJSONRead_(url,params,ms); }
+  const a=String(params&&params.action||''), wait=t=>new Promise(r=>setTimeout(r,t));
+  let r;
+  try{ r=await postJSONRead_(url,params,ms); }
   catch(e){
-    const a=String(params&&params.action||'');
-    if(navigator.onLine===false||/abort|timeout/i.test(e&&(e.name+' '+e.message))||!(IDEMPOTENT_.has(a)||/^get|^list|^boot$/.test(a)))throw e;
-    await new Promise(r=>setTimeout(r,1000));
-    return await postJSONRead_(url,params,ms);
+    const late=/abort|timeout/i.test(e&&(e.name+' '+e.message)), once=onceSafe_(params);
+    if(navigator.onLine===false||(late?!once:!(once||IDEMPOTENT_.has(a)||/^get|^list|^boot$/.test(a))))throw e;
+    if(late)showToast('⏳ الخادم بطيء الآن — نكمل الحفظ، لا تُعد الضغط','i');
+    await wait(1000);
+    r=await postJSONRead_(url,params,ms);
   }
+  /* الخادم مشغول بحفظ شخص آخر (قفل الكتابة) ⇒ رفضٌ لم يُنفَّذ، فالإعادة آمنة */
+  for(let i=0;i<3&&isBusyReply_(r)&&isWriteAct_(params);i++){ await wait(1500*(i+1)); r=await postJSONRead_(url,params,ms); }
+  return r;
 }
 async function postJSONRead_(url,params,msTimeout){
   if(hasNativeApi('nativePost'))return nativeApiCall('nativePost',params,msTimeout||12000);
@@ -1926,7 +1938,7 @@ function warmServer(){
    تبقى أعطالٌ مُصلَحةٌ ظاهرة، ولا شيء في الواجهة يقول السبب. الآن
    يقارن العميل بصمته ببصمة الخادم ويقولها صراحةً.
    ⚠️ ارفع الرقمين معاً عند كل تعديل جوهري. */
-const CLIENT_BUILD='2026-11-17';
+const CLIENT_BUILD='2026-12-30';
 let SERVER_BUILD=null;
 function buildSeen(r){
   try{

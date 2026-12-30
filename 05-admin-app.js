@@ -2,7 +2,7 @@
 function buildAdminApp(){
   /* 🧭 ١٣ بنداً في ٦ أقسام بدل ١٦ مسطحة — و«المتدربون» اندمجت في «الحسابات»
      و«المقررات» في «إدارة المقررات» و«التحاضير» في «سجل الغياب». */
-  const APAGES=['overview','news','accounts','graduates','manage_courses','schedule','library',
+  const APAGES=['overview','news','community','accounts','graduates','manage_courses','schedule','library','assigns','exams',
                 'attlog','requests','alerts','reports','dashboard','maintenance','settings'];
   document.getElementById('sidebar').innerHTML=navHTML('a',APAGES);
   buildMobNav('a',APAGES);
@@ -1923,7 +1923,7 @@ function traineeProbe(uid){
     courses:(allCourses||[]).filter(c=>dg(c.sid)===id),
     absence:(absenceRows||[]).filter((r,i)=>i&&dg(r[0])===id),
     requests:(requests||[]).filter(q=>dg(q.sid)===id),
-    details:(gradeDetails||[]).filter(d=>dg(String(d.key).split('-').pop())===id)
+    details:(gradeDetails||[]).filter(d=>String(d.key).split('#')[0].split('-').slice(1).some(x=>x.trim()===id))
   };
   // صفوف تحمل اسمه تحت أرقام أخرى  ← المفتاح لكشف الرقم القديم
   const other={};
