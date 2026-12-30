@@ -1766,7 +1766,7 @@ function jsonpTo(url,params,ms){ return guardWrite_(params,jsonpTo_(url,params,m
 function jsonpTo_(url,params,ms){
   if(hasNativeApi('nativeGet'))return nativeApiCall('nativeGet',params,ms||10000);
   return new Promise((resolve,reject)=>{
-    const cb='cb_'+Date.now()+'_'+Math.floor(Math.random()*1000);
+    const cb='cb_'+Date.now()+'_'+(jsonpTo.n=(jsonpTo.n||0)+1);
     // الافتراضي 10 ثوانٍ · الدخول يمررها أطول لأن أول طلب يوقظ خادم Apps Script
     // (إقلاع بارد) وقد يتأخر كثيراً على شبكة الجوال
     const timer=setTimeout(()=>{delete window[cb];document.getElementById('jsonp_'+cb)?.remove();reject(new Error('timeout'));},ms||10000);
