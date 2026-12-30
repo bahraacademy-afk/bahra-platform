@@ -712,6 +712,7 @@ window.printAllWarningLetters=printAllWarningLetters;
 // يُعيد true عند الإرسال الفعلي و false خلاف ذلك — حتى يعرف الإرسال الجماعي العدد الحقيقي.
 // (كان يبتلع كل الأخطاء ويرجع undefined فيُحسب كل متدرب «ناجحاً» ولو لم يُرسل شيء)
 async function sendWarningEmail(sid,quiet){
+  if(mailBlocked_(quiet))return false;
   const say=(m,t)=>{ if(!quiet)showToast(m,t); };
   const st=students.find(s=>String(s.id)===String(sid)||String(s.sid)===String(sid))||{};
   if(!st.email||!String(st.email).includes('@')){say('لا يوجد إيميل مسجّل لهذا المتدرب','w');return false;}
@@ -731,6 +732,7 @@ async function sendWarningEmail(sid,quiet){
 }
 // إرسال جماعي لكل المتجاوزين
 async function sendAllWarningEmails(){
+  if(mailBlocked_())return;
   const list=studentsHighAbs().filter(x=>x.s.email&&String(x.s.email).includes('@'));
   if(!list.length){showToast('لا يوجد طلاب لديهم إيميل مسجّل وغياب مرتفع','i');return;}
   if(!confirm(`سيتم إرسال إشعار غياب لـ ${list.length} متدرب. متابعة؟`))return;

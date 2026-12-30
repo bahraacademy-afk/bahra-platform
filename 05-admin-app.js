@@ -2,7 +2,7 @@
 function buildAdminApp(){
   /* 🧭 ١٣ بنداً في ٦ أقسام بدل ١٦ مسطحة — و«المتدربون» اندمجت في «الحسابات»
      و«المقررات» في «إدارة المقررات» و«التحاضير» في «سجل الغياب». */
-  const APAGES=['overview','news','accounts','graduates','manage_courses','schedule','library',
+  const APAGES=['overview','news','community','accounts','graduates','manage_courses','schedule','library','assigns','exams',
                 'attlog','requests','alerts','reports','dashboard','maintenance','settings'];
   document.getElementById('sidebar').innerHTML=navHTML('a',APAGES);
   buildMobNav('a',APAGES);
@@ -3868,6 +3868,7 @@ const aPgs={
       <div class="mcard mc-y" onclick="showNotifStat('abs')" style="cursor:pointer"><div class="micon">⚠️</div><div class="mnum cy">${absSids.size}</div><div class="mlbl">متدرب بإنذار غياب</div></div>
     </div>
     <div class="alert ab" style="margin-bottom:14px"><span class="aicon">ℹ️</span>الأرقام أعلاه تمثّل <b>عدد المتدربين (الأشخاص)</b> وليس عدد المواد المضروبة. اضغط على أي متدرب لفتح ملفه الكامل.</div>
+    ${mailSwitchHTML()}
     <div class="btn-eq" style="margin-bottom:14px">
       <button class="btn btn-b" onclick="previewPerfNotices()">👁️ معاينة رسائل التحسين</button>
       <button class="btn btn-g" onclick="sendPerfNotices()">📧 أرسل رسائل التحسين للمتدربين</button>
@@ -3994,7 +3995,8 @@ const aPgs={
 
     <div class="rep-card set-card" data-scat="mail" style="margin-bottom:14px;${showCat('mail')}">
       <div class="rep-header"><div class="rep-title">📧 مركز البريد والتنبيهات الصباحية</div></div>
-      <div style="font-size:12.5px;color:var(--muted);margin:2px 0 12px;line-height:1.75">تحكّم كامل بأنواع الرسائل، إيقاف إيميلات 6 صباحاً، استبعاد مدير الأكاديمية من النسخ CC، فحص التغطية، ومراقبة سجل الإرسال. الحالة العامة: <b>${window._mailOn===false?'موقوف':'مفعّل'}</b> · الدخول بخطوتين: <b style="color:var(--acc-g)">معطّل (دخول مباشر)</b></div>
+      ${mailSwitchHTML()}
+      <div style="font-size:12.5px;color:var(--muted);margin:2px 0 12px;line-height:1.75">تحكّم كامل بأنواع الرسائل، إيقاف إيميلات 6 صباحاً، استبعاد مدير الأكاديمية من النسخ CC، فحص التغطية، ومراقبة سجل الإرسال. الدخول بخطوتين: <b style="color:var(--acc-g)">معطّل (دخول مباشر)</b></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap">
         <button class="btn btn-g" onclick="openMailSettings()">📧 فتح لوحة إعدادات البريد</button>
         <button class="btn btn-out" onclick="showEmailLog()">📜 سجل الإيميلات</button>
@@ -4382,6 +4384,63 @@ async function runFullAutomationUI(){
 window.autoHubPanelHTML=autoHubPanelHTML;window.runFullAutomationUI=runFullAutomationUI;window.toggleNightAutoTrigger=toggleNightAutoTrigger;
 window.setAcadCfg=setAcadCfg;window.setInstCfg=setInstCfg;
 
+/* ===== 🔌 مفتاح إشعارات الإيميل: ضغطة واحدة توقف كل بريد المنصة أو تعيده =====
+   الحالة من الخادم وحده (_mailOn). وما لم تُعرف لا نعرضها «مفعّلة» تخميناً. */
+function mailSwitchInner_(){
+  const on=window._mailOn, busy=!!window._mailBusy;
+  if(typeof on==='undefined'&&!busy){ setTimeout(loadMailState_,0); }
+  const st=busy?['pb','⏳ جاري الحفظ...']:on===true?['pg','🟢 مفعّلة']:on===false?['pb','🔕 متوقفة']
+    :window._mailErr?['pb','تعذّرت قراءة الحالة']:['pb','⏳ جاري القراءة...'];
+  const btn=busy||(typeof on==='undefined'&&!window._mailErr)?''
+    :typeof on==='undefined'?'<button type="button" class="btn btn-out" onclick="window._mailErr=false;paintMailSwitch()">🔄 أعد المحاولة</button>'
+    :`<button type="button" class="btn ${on?'btn-r':'btn-g'}" role="switch" aria-checked="${on}" onclick="setMailOn(${!on})">${on?'🔕 أوقف كل الإيميلات':'🔔 فعّل الإيميلات'}</button>`;
+  return `<div style="flex:1 1 220px;min-width:0">
+      <div style="font-weight:800;font-size:14px">إشعارات الإيميل <span class="pill ${st[0]}" style="font-size:11px;margin-inline-start:6px">${st[1]}</span></div>
+      <div style="font-size:12px;color:var(--muted);line-height:1.7;margin-top:4px">${on===false
+        ?'لا تُرسل المنصة أي إيميل لأي أحد. التنبيهات داخل المنصة تعمل كالمعتاد.'
+        :'الإيقاف يشمل كل إيميلات المنصة: الإدارة والمدربين والمتدربين. ولإيقاف نوع واحد فقط افتح إعدادات البريد.'}</div>
+    </div>${btn}`;
+}
+function mailSwitchHTML(){
+  return `<div class="mail-sw" style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;padding:13px 14px;margin:4px 0 12px;border:1px solid var(--border);border-radius:14px">${mailSwitchInner_()}</div>`;
+}
+function paintMailSwitch(){ document.querySelectorAll('.mail-sw').forEach(e=>{ e.innerHTML=mailSwitchInner_(); }); }
+async function readMailCfg_(){
+  const d=await jsonpTo(SCRIPT_URL,{action:'getMailCfg',token:SESSION.token},20000).catch(()=>null);
+  return d&&d.ok&&d.cfg&&d.cfg.types?d:null;
+}
+async function loadMailState_(){
+  if(window._mailLoading||typeof window._mailOn!=='undefined')return;
+  window._mailLoading=true;
+  const d=await readMailCfg_();
+  window._mailLoading=false;
+  if(d)window._mailOn=!!d.cfg.on; else window._mailErr=true;
+  paintMailSwitch();
+}
+async function setMailOn(on){
+  if(window._mailBusy)return;
+  window._mailBusy=true; paintMailSwitch();
+  try{
+    // نقرأ الإعدادات الحالية أولاً ونغيّر المفتاح وحده، فلا تضيع بقية الاختيارات
+    const d=await readMailCfg_();
+    if(!d){ showToast('لم تتغيّر الإشعارات: تعذّرت قراءة إعدادات البريد من الخادم','e'); return; }
+    if(!on&&d.cfg.types.otp&&!confirm('رمز الدخول بالإيميل مفعّل في إعدادات البريد. إيقاف الإيميلات قد يمنع من يحتاج الرمز من الدخول. متابعة؟'))return;
+    const r=await callWrite('saveMailCfg',{cfg:Object.assign({},d.cfg,{on:!!on})});
+    if(!r||r.status!=='ok'){ showToast('لم يُحفظ التغيير: '+((r&&(r.hint||r.msg))||'حاول مرة أخرى'),'e'); return; }
+    const now=r.cfg?r.cfg:(await readMailCfg_()||{}).cfg;       // ما حفظه الخادم فعلاً، لا ما طلبناه
+    if(!now||!!now.on!==!!on){ if(now)window._mailOn=!!now.on; showToast('لم يؤكّد الخادم التغيير — حدّث الصفحة وتحقّق من الحالة','e'); return; }
+    window._mailOn=!!on; window._reqEmails=(on&&now.types&&now.types.reqNew)?'on':'off';
+    showToast(on?'✅ فُعّلت إشعارات الإيميل':'🔕 توقفت كل إيميلات المنصة','s');
+  }finally{ window._mailBusy=false; paintMailSwitch(); }
+}
+/* الإرسال اليدوي والبريد متوقف: نقولها بوضوح بدل «انشر نسخة جديدة» */
+function mailBlocked_(quiet){
+  if(window._mailOn!==false)return false;
+  if(!quiet)showToast('🔕 إشعارات الإيميل متوقفة — فعّلها من الإعدادات ‹ البريد والتنبيهات ثم أرسل','w');
+  return true;
+}
+window.setMailOn=setMailOn;window.paintMailSwitch=paintMailSwitch;window.mailSwitchHTML=mailSwitchHTML;window.mailBlocked_=mailBlocked_;
+
 /* ===== 📧 لوحة إعدادات البريد — كل شيء من هنا بلا تعديل كود ===== */
 let MAILCFG=null;
 const MAIL_DAYS=['الأحد','الاثنين','الثلاثاء','الأربعاء','الخميس','الجمعة','السبت'];
@@ -4588,7 +4647,7 @@ async function saveMailSettings(){
     try{ r=await postJSONRead(SCRIPT_URL,{token:SESSION.token,action:'saveMailCfg',cfg}); }
     catch(_){ r=await jsonpCall({action:'saveMailCfg',data:JSON.stringify({cfg})}); }
     if(r&&r.status==='ok'){
-      MAILCFG=r.cfg;
+      MAILCFG=r.cfg; window._mailOn=!!r.cfg.on; paintMailSwitch();
       window._reqEmails=(r.cfg.on&&r.cfg.types.reqNew)?'on':'off';
       const rs=document.getElementById('reqEmState');
       if(rs)rs.textContent=r.cfg.on?`مفعّلة · ${Object.keys(r.cfg.types).filter(k=>r.cfg.types[k]).length} نوع`:'موقوفة كلياً';
@@ -4600,6 +4659,7 @@ async function saveMailSettings(){
 async function sendMailTest(){
   const to=String((document.getElementById('mcTestTo')||{}).value||'').trim();
   if(!to.includes('@')){ showToast('اكتب بريداً صالحاً للتجربة','w'); return; }
+  if(mailBlocked_())return;
   showToast('جاري الإرسال...','i');
   try{
     let r=null;
@@ -5066,6 +5126,7 @@ window.repairKeys=repairKeys;
 // ===== 📉 رسائل تحسين الأداء (حسب بنود الدرجات) =====
 async function previewPerfNotices(){ return perfNotices(true); }
 async function sendPerfNotices(){
+  if(mailBlocked_())return;
   if(!confirm('سيتم إرسال رسالة «تحسين الأداء» لكل متدرب عنده بند أقل من '+gradeAlertPct()+'% من درجته.\nالرسالة تُرسل مرة واحدة لكل بند. متابعة؟'))return;
   return perfNotices(false);
 }
