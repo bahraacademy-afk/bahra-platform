@@ -3,7 +3,7 @@
    ------------------------------------------------------------
    · الجرس: ما ينتظر إجراءً منك أولاً، ثم ما هو للاطلاع. كل سطر يفتح مكانه.
      الرقم الأحمر = المطلوب منك + ما لم تره بعد، لا كل ما في القائمة.
-   · صفحة الاشعارات (مدرب/إدارة): سطر واحد لكل متدرب يجمع مواده، مع بحث
+   · صفحة الإشعارات (مدرب/إدارة): سطر واحد لكل متدرب يجمع مواده، مع بحث
      وتصفية وعلامة «تمت المتابعة». العلامة محفوظة على هذا الجهاز، ويعود
      المتدرب للقائمة وحده إذا ظهرت له حالة جديدة أو ارتفع مستوى إنذاره.
    · data-notx: الأسماء وكلام المستخدمين لا تُرسل لخدمة الترجمة.
@@ -126,8 +126,9 @@ function draw(focus){
 }
 function pageHTML(){
   if(who!==me()){ who=me(); F=reset(); }
+  const need=user.role==='a'&&cases().some(x=>x.k.weak);
   return `<div id="ntPage" class="nt" data-nodirty>${innerHTML_()}</div>${user.role==='a'?`<section class="nt nt-mail"><h3 class="nt-h">الإيميلات</h3>${mailSwitchHTML()}
-    <details class="nt-note"><summary>رسائل التحسين للمتدربين</summary><div class="nt-acts"><button class="btn btn-b btn-sm" onclick="previewPerfNotices()">معاينة الرسائل</button><button class="btn btn-g btn-sm" onclick="sendPerfNotices()">إرسال الرسائل</button><button class="btn btn-out btn-sm" onclick="clearPrematureAlerts(true)">مراجعة تنبيهات أُرسلت بالخطأ</button></div></details></section>`:''}`;
+    <details class="nt-note"><summary>رسائل التحسين للمتدربين</summary>${need?'':'<p>لا يوجد الآن متدرب درجاته تحتاج رسالة تحسين.</p>'}<div class="nt-acts">${need?'<button class="btn btn-b btn-sm" onclick="previewPerfNotices()">معاينة الرسائل</button><button class="btn btn-g btn-sm" onclick="sendPerfNotices()">إرسال الرسائل</button>':''}<button class="btn btn-out btn-sm" onclick="clearPrematureAlerts(true)">مراجعة تنبيهات أُرسلت بالخطأ</button></div></details></section>`:''}`;
 }
 tPgs.alerts=pageHTML; aPgs.alerts=pageHTML;
 
@@ -205,7 +206,7 @@ window.updateNotifBadges=function(){
   try{
     if(!user)return;
     const n=badgeOf(items(),load('seen')||[]), nb=$('notifBadge'), rb=$('reviewBadge');
-    if(nb){ nb.textContent=n>99?'99+':n; nb.style.display=n?'flex':'none'; const b=nb.closest('.notif-btn'); if(b){ b.setAttribute('role','button'); b.tabIndex=0; b.setAttribute('aria-label',n?`الاشعارات: ${n}`:'الاشعارات'); } }
+    if(nb){ nb.textContent=n>99?'99+':n; nb.style.display=n?'flex':'none'; const b=nb.closest('.notif-btn'); if(b){ b.setAttribute('role','button'); b.tabIndex=0; b.setAttribute('aria-label',n?`الإشعارات: ${n}`:'الإشعارات'); } }
     if(rb){ const c=user.role==='a'?ntCount():0; rb.textContent=c>99?'99+':c; rb.style.display=c?'flex':'none'; }
     const d=$('mniDot'); if(d)d.classList.toggle('on',n>0);
   }catch(e){ console.warn('[nt]',e&&e.message); }
@@ -221,7 +222,7 @@ window.showNotifs=function(){
     <span class="nt-end">${x.w?`<small>${esc(x.w)}</small>`:''}${!x.act&&!seen.includes(x.id)?'<i class="nt-dot" title="جديد"></i>':''}</span></button>`;
   const sec=(t,l)=>l.length?`<h3 class="nt-h">${t}</h3>${l.map(line).join('')}`:'';
   const ov=document.createElement('div'); ov.className='modal-overlay nt-ov'; ov.id='ntPanel';
-  ov.innerHTML=`<div class="nt-panel" role="dialog" aria-modal="true" aria-labelledby="ntPT"><header><h2 id="ntPT" tabindex="-1">الاشعارات</h2><button type="button" class="modal-close" aria-label="إغلاق">✕</button></header>
+  ov.innerHTML=`<div class="nt-panel" role="dialog" aria-modal="true" aria-labelledby="ntPT"><header><h2 id="ntPT" tabindex="-1">الإشعارات</h2><button type="button" class="modal-close" aria-label="إغلاق">✕</button></header>
     <div class="nt-body">${L.length?sec('بانتظار إجراء منك',act)+sec('للاطلاع',info):`<div class="nt-empty">${svg(I.bell)}<b>لا جديد الآن</b><span>${user.role==='s'?'تصلك هنا مواعيد الواجبات والاختبارات وردود طلباتك.':'تصلك هنا الطلبات والتسليمات التي تنتظرك.'}</span></div>`}</div></div>`;
   const from=document.activeElement, close=()=>{ ov.remove(); if(from&&from.isConnected&&from.focus)from.focus({preventScroll:true}); };
   ov.onclick=e=>{ const b=e.target.closest('.nt-i');
@@ -242,7 +243,7 @@ try{ Object.assign(TRANSLATIONS.en,{
   'غياب':'Absence','بنود ضعيفة':'weak items','بنداً ضعيفاً':'weak items','بند ضعيف':'1 weak item','بندان ضعيفان':'2 weak items','أداء منخفض':'Low grade','راسب':'Failed','مواد رسوب':'failed courses','مواد أداؤها منخفض':'low-grade courses',
   'شعبة':'Section','مادة واحدة':'1 course','مادتان':'2 courses','مواد':'courses','مادة':'courses','الأولى بالمتابعة':'Most urgent','بقية الحالات':'Other cases','عرض المزيد':'Show more','عرض الجميع':'Show all','ملف المتدرب':'Trainee profile',
   'لا نتائج بهذه التصفية':'No results for this filter','جرّب شعبة أو سبباً آخر.':'Try another section or reason.','لا أحد يحتاج متابعة الآن':'No one needs follow-up now','أنهيت متابعة الجميع':'You followed up with everyone','لم تعلّم أحداً بعد':'No one marked yet',
-  'متى يظهر المتدرب هنا؟':'When does a trainee appear here?','الإيميلات':'Emails','رسائل التحسين للمتدربين':'Improvement emails to trainees','معاينة الرسائل':'Preview emails','إرسال الرسائل':'Send emails','مراجعة تنبيهات أُرسلت بالخطأ':'Review alerts sent by mistake',
+  'متى يظهر المتدرب هنا؟':'When does a trainee appear here?','الإيميلات':'Emails','لا يوجد الآن متدرب درجاته تحتاج رسالة تحسين.':'No trainee needs an improvement email now.','رسائل التحسين للمتدربين':'Improvement emails to trainees','معاينة الرسائل':'Preview emails','إرسال الرسائل':'Send emails','مراجعة تنبيهات أُرسلت بالخطأ':'Review alerts sent by mistake',
   'بانتظار إجراء منك':'Waiting for you','للاطلاع':'For your information','لا جديد الآن':'Nothing new','اختبار مفتوح':'Exam open','واجب أعاده المدرب للتعديل':'Assignment returned for changes','واجب قريب موعده':'Assignment due soon','تسليم بانتظار التصحيح':'submissions to grade','بلاغ مفتوح في المجتمع':'open community reports',
   'طلبات أخرى بانتظار إجراء':'more requests waiting','اكتمل طلبك':'Your request is complete','اعتُمد طلبك':'Your request was approved','رُفض طلبك':'Your request was rejected','طلبك قيد المعالجة':'Your request is in progress','أُغلق طلبك':'Your request was closed','أُغلق طلبك بنهاية النصف':'Your request closed at the end of the half','أُلغي طلبك':'Your request was cancelled','طلبك يحتاج تعديلاً منك':'Your request needs changes from you','وصل طلبك وبانتظار المراجعة':'Request received, waiting for review',
   'درجة تحتاج تحسيناً':'A grade needs improvement','درجات تحتاج تحسيناً':'Grades need improvement','متدرب يحتاج متابعة':'Need follow-up','إعلان':'Announcement'

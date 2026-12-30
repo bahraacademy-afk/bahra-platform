@@ -41,6 +41,7 @@ async function staff(b,role,phone,light){
   await p.evaluate(s=>{ const c=(user.role==='t'?students:allCourses).filter(x=>String(x.sid)===s); c.forEach(x=>{x.abs=33;}); repaintCurrentPageQuiet(); },sid); ok(N+'ويعود إذا ارتفع مستوى إنذاره',await left()===n0);
   await p.locator('#ntList .nt-ok').first().click(); await p.click('[data-nt=tab][data-v="1"]'); await p.locator('#ntList .nt-ok').first().click(); ok(N+'والتراجع يعيده',await left()===n0);
   ok(N+'مفتاح الإيميل للإدارة فقط',await p.locator('.mail-sw').count()===(role==='a'?1:0));
+  if(role==='a')ok(N+'زر الإرسال يختفي إن لم تكن درجات تحتاج رسالة',await p.evaluate(()=>{ const n=()=>document.querySelectorAll('.nt-mail [onclick*=sendPerf]').length, a=n(), g=gradeDetails, c=allCourses; gradeDetails=[]; allCourses=c.map(x=>({...x,pct:0})); repaintCurrentPageQuiet(); const b=n(); gradeDetails=g; allCourses=c; repaintCurrentPageQuiet(); return a===1&&b===0; }));
   await bell(p,N,role,phone);
   ok(N+'بلا أخطاء',!p.errs.length,p.errs); await p.context().close();
 }

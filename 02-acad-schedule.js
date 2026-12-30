@@ -1784,7 +1784,7 @@ function initParticles(){
   }
 }
 
-// ===== نافذة عامة لعرض قائمة (اشعارات / حالات) =====
+// ===== نافذة عامة لعرض قائمة (إشعارات / حالات) =====
 function renderListModal(title,items,emptyMsg){
   if(!items.length){showToast(emptyMsg,'s');return}
   const overlay=document.createElement('div');
@@ -1842,7 +1842,7 @@ function currentHalfStartMs(){
   window._chStartMs=out;
   return out;
 }
-// ===== الاشعارات: أشياء تحتاج إجراء الآن (طلبات وأعذار معلّقة حسب الصلاحية) =====
+// ===== الإشعارات: أشياء تحتاج إجراء الآن (طلبات وأعذار معلّقة حسب الصلاحية) =====
 /* ⚠️ كانت تعرض كل طلبات المتدرب منذ الأزل حتى المنتهية منها،
    من سبتمبر تظل في الجرس بعد انتهاء نصفها. الطلب المُغلَق خبرٌ انتهى
    مفعوله بانتهاء نصفه، والمعلّق وحده هو الذي ما زال ينتظر. */
@@ -1868,7 +1868,7 @@ function getNotifications(){
   return list;
 }
 function showNotifs(){
-  renderListModal('🔔 الاشعارات',getNotifications(),'لا توجد اشعارات جديدة');
+  renderListModal('🔔 الإشعارات',getNotifications(),'لا توجد إشعارات جديدة');
 }
 
 // ===== الحالات التي تحتاج مراجعة: مؤشرات أكاديمية (غياب عالٍ / درجات منخفضة) =====
@@ -1931,7 +1931,7 @@ function showReviewCases(){
 // توافق خلفي: أي استدعاء قديم لـ getAlerts يرجع الحالات
 function getAlerts(){return getReviewCases();}
 
-// ===== تحديث عدّادات الأزرار (اشعارات + حالات) =====
+// ===== تحديث عدّادات الأزرار (إشعارات + حالات) =====
 function updateNotifBadges(){
   try{
     const nb=document.getElementById('notifBadge');

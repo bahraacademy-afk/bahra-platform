@@ -1174,9 +1174,9 @@ const tPgs={
     const grps=[...new Set([...hi,...lo,...wk].map(s=>s.grp))].sort((a,b)=>String(a).localeCompare(String(b),'ar',{numeric:true}));
     const none=(!hi.length&&!lo.length&&!wk.length);
     return `
-    <div class="stitle">الاشعارات والمتابعة</div>
+    <div class="stitle">الإشعارات والمتابعة</div>
     <div class="alert ab"><span class="aicon">ℹ️</span>أثناء الترم يُقاس المتدرب على <b>كل بند وحده</b> — البند الذي أقل من <b>${gradeAlertPct()}%</b> من درجته يظهر هنا. «أداء منخفض» لا تظهر إلا للمواد المنتهية.</div>
-    ${none?'<div class="alert as"><span class="aicon">✅</span>جميع المتدربين بحالة جيدة — لا توجد اشعارات</div>':
+    ${none?'<div class="alert as"><span class="aicon">✅</span>جميع المتدربين بحالة جيدة — لا توجد إشعارات</div>':
       grps.map(g=>{
         const gHi=hi.filter(s=>String(s.grp)===String(g));
         const gLo=lo.filter(s=>String(s.grp)===String(g));
