@@ -498,7 +498,7 @@ function enrStateIdx(idx,sid,code){
 // اسم مختصر للعرض في التلميح
 function enrShortName(sid){
   const s=(students||[]).find(x=>String(x.id)===String(sid));
-  return s?String(s.name||sid).split(' ').slice(0,2).join(' '):String(sid);
+  return s?fullName(s.name||sid):String(sid);
 }
 /* 🎯 حالة المادة بالنسبة للمحددين وحدهم — هذا قلب العلّة: كانت الشارة
    تُحسب مرّة واحدة وقت الرسم على الشعبة كلها، فمادةٌ اجتازها المحدَّد
@@ -1194,7 +1194,7 @@ async function enrollBatch(){
   const egs={current:[],passed:[],locked:[]};
   sids.forEach(sid=>{
     const st=students.find(s=>s.id===sid);if(!st)return;
-    const nm=String(st.name||sid).split(' ').slice(0,2).join(' ');
+    const nm=fullName(st.name||sid);
     crs.forEach(cv=>{
       const [code,course]=cv.split('|');
       const cat=(catalog||[]).find(c=>normCode(c.code)===normCode(code));
@@ -1449,7 +1449,7 @@ async function saveAccount(type,mode){
     if(!newId){showToast('الرقم الأكاديمي لازم يكون أرقاماً','w');return;}
     if(newId.length<4&&!confirm(`الرقم «${newId}» قصير — متأكد إنه صحيح؟`))return;
     const owner=(students||[]).find(s=>dg(s.id)===newId&&dg(s.id)!==oldId);
-    if(owner){showToast('❌ الرقم '+newId+' مسجّل على '+String(owner.name||'').split(' ').slice(0,2).join(' ')+' — اختر رقماً غيره','e');return;}
+    if(owner){showToast('❌ الرقم '+newId+' مسجّل على '+fullName(owner.name||'')+' — اختر رقماً غيره','e');return;}
     if(!confirm(`سيتغيّر الرقم الأكاديمي لـ${rec.name}:\n\n   ${oldId}  ←  ${newId}\n\n`
       +`ويُحدَّث معه في: القاعدة المركزية · سجل المقررات والدرجات · قاعدة الغياب · طلبات الخدمات · الدرجات التفصيلية.\n\n`
       +`هل أخذت نسخة احتياطية؟`))return;
@@ -1634,9 +1634,9 @@ function updNumState(r, rows){
   if(r.newId===r.oldId) return {kind:'same', msg:''};
   if(r.newId.length<4) return {kind:'warn', msg:'رقم قصير — تأكد منه'};
   const owner=rows.find(x=>x!==r && x.oldId===r.newId);
-  if(owner) return {kind:'warn', msg:'رقم '+owner.name.split(' ').slice(0,2).join(' ')};
+  if(owner) return {kind:'warn', msg:'رقم '+fullName(owner.name)};
   const dup=rows.find(x=>x!==r && x.newId===r.newId && x.newId!==x.oldId);
-  if(dup) return {kind:'warn', msg:'مكرّر مع '+dup.name.split(' ').slice(0,2).join(' ')};
+  if(dup) return {kind:'warn', msg:'مكرّر مع '+fullName(dup.name)};
   return {kind:'change', msg:''};
 }
 function renderUpdNumRows(){
@@ -1866,12 +1866,12 @@ async function relinkRun(oldId,newId,label){
   if(!oldId||!newId){showToast('حدّد الرقم القديم وصاحب البيانات','w');return;}
   if(oldId===newId){showToast('الرقمان واحد — ما فيه شي يُنقل','w');return;}
   const owner=(students||[]).find(s=>dg(s.id)===oldId);
-  if(owner){showToast('❌ الرقم '+oldId+' له حساب فعلاً ('+String(owner.name||'').split(' ').slice(0,2).join(' ')+') — استعمل «تحديث الأرقام التدريبية»','e');return;}
+  if(owner){showToast('❌ الرقم '+oldId+' له حساب فعلاً ('+fullName(owner.name||'')+') — استعمل «تحديث الأرقام التدريبية»','e');return;}
   // رقم موظّف: طلباته تحمل رقمه، وربطه ينقلها لمتدرب — نمنعه
   const stf=(trainersDB||[]).concat(adminsDB||[]).find(s=>dg(s.id)===oldId);
-  if(stf){showToast('❌ '+oldId+' رقم '+String(stf.name||'').split(' ').slice(0,2).join(' ')+' (من الكادر) — طلباته ليست بيانات متدرب','e');return;}
+  if(stf){showToast('❌ '+oldId+' رقم '+fullName(stf.name||'')+' (من الكادر) — طلباته ليست بيانات متدرب','e');return;}
   const grad=(graduates||[]).find(s=>dg(s.id)===oldId);
-  if(grad){showToast('❌ الرقم '+oldId+' لخرّيج ('+String(grad.name||'').split(' ').slice(0,2).join(' ')+') — بياناته في الأرشيف وليست منفصلة','e');return;}
+  if(grad){showToast('❌ الرقم '+oldId+' لخرّيج ('+fullName(grad.name||'')+') — بياناته في الأرشيف وليست منفصلة','e');return;}
   const tgt=(students||[]).find(s=>dg(s.id)===newId);
   if(!tgt){showToast('❌ ما فيه حساب بالرقم '+newId,'e');return;}
   if(!confirm(`ستُنقل البيانات المسجّلة تحت ${oldId}${label?' ('+label+')':''}\nإلى حساب: ${tgt.name} — ${newId}\n\nتشمل: سجل المقررات والدرجات · قاعدة الغياب · طلبات الخدمات · الدرجات التفصيلية.\n\nهل أخذت نسخة احتياطية؟`))return;
@@ -1882,7 +1882,7 @@ async function relinkRun(oldId,newId,label){
     const r=(res&&res.result)||{};
     const moved=(r.records||0)+(r.absence||0)+(r.requests||0)+(r.details||0);
     if(!moved){showToast('⚠️ ما انتقل شي — غالباً البيانات المعروضة قديمة. حدّث الصفحة وأعد المحاولة','w');return;}
-    showToast(`✅ رجعت بيانات ${String(tgt.name||'').split(' ').slice(0,2).join(' ')} — سجل ${r.records||0} · غياب ${r.absence||0} · طلبات ${r.requests||0}`,'s');
+    showToast(`✅ رجعت بيانات ${fullName(tgt.name||'')} — سجل ${r.records||0} · غياب ${r.absence||0} · طلبات ${r.requests||0}`,'s');
     document.getElementById('relinkModal')?.remove();
     await loadAdmin().catch(()=>{});
     showAPage('accounts',document.getElementById('sn-accounts'));
@@ -2790,7 +2790,7 @@ function buildTVContent(){
   const podiumOrder=[top3[1],top3[0],top3[2]].filter(Boolean);
   const podiumH={1:150,2:115,3:92};
   const podiumC={1:'#ffd700',2:'#cbd5e1',3:'#d99058'};
-  const nm=n=>String(n||'').split(' ').slice(0,3).join(' ');
+  const nm=n=>fullName(n||'');
   const bands=[
     {lbl:'ممتاز 90+',min:90,max:101,c:'var(--acc-g)'},
     {lbl:'جيد جداً 80-89',min:80,max:90,c:'var(--acc-b)'},
@@ -3269,7 +3269,7 @@ const aPgs={
             <label for="grpAll" class="tap-lbl" style="font-weight:700;color:var(--acc-b);cursor:pointer;font-size:13px">تحديد كل الشعبة (${gStudents.length})</label>
           </div>
           <div style="max-height:320px;overflow-y:auto;display:grid;grid-template-columns:repeat(auto-fill,minmax(180px,1fr));gap:6px">
-            ${gStudents.map(s=>`<label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;padding:4px"><input type="checkbox" class="enr-student-cb" value="${escAttr(String(s.id==null?'':s.id))}" style="cursor:pointer">${esc(String(s.name||'—').split(' ').slice(0,3).join(' '))}</label>`).join('')||'<div style="color:var(--muted)">لا يوجد متدربون بهذه الشعبة</div>'}
+            ${gStudents.map(s=>`<label style="display:flex;align-items:center;gap:6px;font-size:12px;cursor:pointer;padding:4px"><input type="checkbox" class="enr-student-cb" value="${escAttr(String(s.id==null?'':s.id))}" style="cursor:pointer">${esc(fullName(s.name||'—'))}</label>`).join('')||'<div style="color:var(--muted)">لا يوجد متدربون بهذه الشعبة</div>'}
           </div>
         </div>
         <div style="background:var(--card,rgba(255,255,255,.03));border:1px solid var(--border);border-radius:12px;padding:16px">
@@ -3552,7 +3552,7 @@ const aPgs={
             ${avatarHTML({name:s.name,id:s.sid},realRank===1?64:54,'pod-av')}
             <span style="position:absolute;bottom:-4px;inset-inline-start:-6px;font-size:22px;filter:drop-shadow(0 2px 3px rgba(0,0,0,.4))">${realRank===1?'🥇':realRank===2?'🥈':'🥉'}</span>
           </div>
-          <div style="font-weight:700;font-size:13px;text-align:center;margin-bottom:2px;color:var(--text)">${esc(s.name.split(' ').slice(0,2).join(' '))}</div>
+          <div style="font-weight:700;font-size:13px;text-align:center;margin-bottom:2px;color:var(--text)">${esc(fullName(s.name))}</div>
           <div style="font-size:11px;color:var(--muted);margin-bottom:6px">شعبة ${esc(s.grp)} · ${s.avg}%</div>
           <div style="width:100%;height:${h}px;background:linear-gradient(180deg,${clr},${clr}bb);border-radius:8px 8px 0 0;display:flex;align-items:flex-start;justify-content:center;padding-top:8px;box-shadow:0 -2px 12px ${clr}55">
             <span style="font-size:26px;font-weight:900;color:#1a1a1a;text-shadow:0 1px 2px rgba(255,255,255,.45)">${realRank}</span>

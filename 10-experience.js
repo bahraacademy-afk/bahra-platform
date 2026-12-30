@@ -466,8 +466,10 @@ function enhance(){
   safe('theme',syncTheme);
   const mc=$('mcontent'), r=roleOf(), pg=window._curPg&&window._curPg.pg; if(!mc||!r||!pg)return;
   const f=PAGES[r+'_'+pg];
-  if(f&&!mc.querySelector('[data-ux-done]')&&mc.firstElementChild&&!mc.querySelector(':scope>.empty:only-child')){
-    mc.firstElementChild.dataset.uxDone='1'; safe(r+'_'+pg,()=>f(mc));
+  /* شريط التهنئة يُحذف ويُعاد وحده: لو حمل هو العلامة أُعيد التحسين وتكرر شريط الحفظ */
+  const own=[...mc.children].filter(n=>n.id!=='thmRibbon');
+  if(f&&!mc.querySelector('[data-ux-done]')&&own.length&&!mc.querySelector(':scope>.empty:only-child')){
+    own.forEach(n=>n.dataset.uxDone='1'); safe(r+'_'+pg,()=>f(mc));
   }
   safe('stick',()=>stickTables(mc)); safe('keys',()=>makeKeyable(mc));
 }
