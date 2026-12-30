@@ -134,3 +134,13 @@ body:not(.light-mode) .lx-modal{background:var(--bg2)}
 @media(max-width:768px){.lx-kinds{grid-template-columns:1fr}.lx-fil{max-width:none}}
 .lx .banner{animation:none}   /* الصفحة تُعاد كتابتها مع كل تحديث، فلا تومض الترويسة */
 .lx-modal .lx-opts label{padding:9px 14px!important}
+/* الأسئلة من إكسل */
+.lx-xl{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px 14px;margin-bottom:14px;border:1px dashed var(--border);border-radius:14px}
+.lx-xl .lx-grow{min-width:200px}.lx-xl b{font-size:14px}.lx-xl .lx-hint{margin:2px 0 0}
+.lx-xlb{display:flex;flex-wrap:wrap;gap:8px}.lx-xlb [hidden]{display:none}
+.lx-modal .lx-xlb label.btn{margin:0;text-transform:none;letter-spacing:0;color:#fff}
+.lx-xe{line-height:1.8}.lx-xe>b{color:var(--acc-r)}
+.lx-xs{border:1px solid var(--border);border-radius:12px;overflow:hidden;font-size:13px}
+.lx-xs>div{display:flex;justify-content:space-between;gap:14px;padding:9px 12px}.lx-xs>div+div{border-top:1px solid var(--border)}
+.lx-xs span{color:var(--muted)}.lx-xs b{text-align:end;overflow-wrap:anywhere}
+@media(max-width:768px){.lx-xlb{width:100%}.lx-xlb .btn{flex:1 1 40%}}

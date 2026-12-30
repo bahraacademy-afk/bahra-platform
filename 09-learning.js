@@ -402,10 +402,10 @@ const A={
     const secs=await getSecs(), g=id&&isQ(S.assigns.find(x=>x.id===id))?await call('lmsAssignGet',{id}):null;
     const a=g?g.item:id?S.assigns.find(x=>x.id===id):{title:'',body:'',secs:hub?hubKeys():[],due:0,max:10,late:false,files:[],status:'published',kind:'',tries:1,showKey:false};
     const lock=!!(id&&((g&&g.locked)||S.assigns.find(x=>x.id===id).got)), d=new Date(now()+7*864e5); d.setHours(23,59,0,0);
-    S.ed={locked:!!(g&&g.locked),qs:g?g.questions:[]}; let kind=a.kind||(S.v>1?'':'file');
+    S.ed={locked:!!(g&&g.locked),qs:g?g.questions:[]}; const fk=formKey(); let kind=a.kind||(S.v>1?'':'file');
     const K=[['quiz','☑️','أسئلة اختيارات','يجيب المتدرب داخل المنصة، وتُصحَّح تلقائياً'],['file','📎','ملف أو نص','يرفع المتدرب حله ملفاً أو يكتبه، وتصحّحه بنفسك']];
     const ov=modal(id?'✏️ تعديل الواجب':'＋ واجب جديد',(S.v>1?`<div class="mform-group"><label>نوع الواجب</label><div class="lx-kinds" role="radiogroup" aria-label="نوع الواجب">${K.map(([k,i,t,h])=>`<label class="lx-kind"><input type="radio" name="lxKind" value="${k}" ${kind===k?'checked':''} ${lock?'disabled':''}><span class="lx-gico">${i}</span><span><b>${t}</b><i>${h}</i></span></label>`).join('')}</div></div>`:'')
-      +`<div data-rest>${secPick(secs,a.secs)}${fld('العنوان',`<input id="lxAt" maxlength="160" value="${escAttr(a.title)}">`)}${fld('التعليمات',`<textarea id="lxAb" rows="3" maxlength="8000" placeholder="اشرح المطلوب بوضوح">${esc(a.body)}</textarea>`)}
+      +`<div data-rest><div data-k="quiz">${xlBar('quiz')}</div>${secPick(secs,a.secs)}${fld('العنوان',`<input id="lxAt" maxlength="160" value="${escAttr(a.title)}">`)}${fld('التعليمات',`<textarea id="lxAb" rows="3" maxlength="8000" placeholder="اشرح المطلوب بوضوح">${esc(a.body)}</textarea>`)}
       ${fld('ملفات تعطيها للمتدربين',upBox('asg',a.files))}<div class="lx-two">${fld('آخر موعد للتسليم',`<input type="datetime-local" id="lxAd" value="${toLocal(a.due||d.getTime())}">`)}<div data-k="file">${fld('الدرجة العظمى',`<input type="number" id="lxAm" min="1" max="1000" value="${a.max}">`)}</div><div data-k="quiz">${fld('عدد المحاولات',`<input type="number" id="lxAr" min="1" max="10" value="${a.tries||1}">`,'تُعتمد أعلى محاولة')}</div></div>
       ${tgl('lxAl','قبول التسليم بعد الموعد (يظهر أنه متأخر)',a.late)}<div data-k="quiz">${tgl('lxAk','إظهار الإجابات الصحيحة بعد الموعد لمن سلّم',a.showKey)}
         ${S.ed.locked?'<div class="alert aw"><span class="aicon">ℹ️</span>سلّم متدربون هذا الواجب. تقدر تعدّل النص والإجابة الصحيحة والدرجات، وتُعاد النتائج تلقائياً، لكن لا تضيف أسئلة أو تحذفها.</div>':''}
@@ -417,7 +417,7 @@ const A={
     const late=$('lxAl'), key=$('lxAk'); late.onchange=()=>{ if(late.checked)key.checked=false; }; key.onchange=()=>{ if(key.checked)late.checked=false; };
     ov.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>run(b,async()=>{ const o={id,secs:secVals(ov),title:$('lxAt').value,body:$('lxAb').value,files:upIds('asg'),due:fromLocal($('lxAd').value),late:late.checked,status:b.dataset.s};
       if(S.v>1)o.kind=kind; if(kind==='quiz')Object.assign(o,{tries:$('lxAr').value,showKey:key.checked,questions:S.ed.qs}); else o.max=$('lxAm').value;
-      await call('lmsAssignSave',o,60000); ov.remove(); showToast(b.dataset.s==='draft'?'حُفظت المسودة':'تم حفظ الواجب','s'); reload('assigns'); })); }); },
+      await call('lmsAssignSave',{...o,cid:opId(fk,o)},saveMs(S.ed.qs.length)); ov.remove(); showToast(b.dataset.s==='draft'?'حُفظت المسودة':'تم حفظ الواجب','s'); reload('assigns'); })); }); },
   async aDel(id){ const a=S.assigns.find(x=>x.id===id); if(await ask(`حذف «${a.title}»؟${a.got?` وصله ${a.got} تسليم ولن تظهر بعد الحذف.`:''}`,'حذف'))run(null,async()=>{ await call('lmsAssignDelete',{id}); reload('assigns'); }); },
   aSubs(id,b){ return run(b,async()=>{
     const r=await call('lmsSubs',{id}), a=r.item, keepA=id=>(r.rows.find(y=>y.sub&&y.sub.id===id).sub.answers), ov=modal(`📥 ${esc(a.title)}`,'<div data-l></div>',user.role==='t'?'<button class="btn btn-out" data-t>📊 نقل الدرجات إلى بنود المقرر</button>':'','lx-wide');
@@ -500,9 +500,35 @@ function qEd(q,i){
     ${q.type==='essay'?'<div class="lx-hint">تصحّحه بنفسك من صفحة النتائج.</div>':''}</div>`;
 }
 function qsPaint(){ const h=$('lxQs'); if(!h)return; h.innerHTML=S.ed.qs.map(qEd).join('')||`<div class="lx-hint">أضف أول سؤال من الأزرار بالأسفل.</div>`; qSum(); loadImgs(h); }
-function qSum(){ const e=$('lxQn'); if(e)e.textContent=`${S.ed.qs.length} سؤال · ${Math.round(S.ed.qs.reduce((t,q)=>t+(Number(q.pts)||0),0)*100)/100} درجة`; }
+/* 📗 الأسئلة من إكسل: قالب ← رفع ← مراجعة ← تدخل النموذج، والحفظ من زرّه كالعادة */
+const xlBar=k=>S.ed.locked?'':`<div class="lx-xl"><span class="lx-gico">📗</span><div class="lx-grow"><b>عبّئ الأسئلة والإعدادات من إكسل</b><div class="lx-hint">نزّل القالب، عبّئه، ثم ارفعه وراجعه قبل الحفظ.</div></div><div class="lx-xlb"><button type="button" class="btn btn-out btn-sm" onclick="lx.xlGet('${k}')">⬇️ تنزيل القالب</button><label class="btn btn-b btn-sm lx-pick">⬆️ رفع الملف<input type="file" accept=".xlsx,.xlsm,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-label="رفع ملف الأسئلة" oninput="event.stopPropagation()" onchange="lx.xlUp('${k}',this)"></label><button type="button" class="btn btn-out btn-sm" id="lxXx" onclick="lx.xlOut('${k}')">تصدير الأسئلة الحالية</button></div></div>`;
+const qSig=q=>JSON.stringify([q.type,String(q.text).trim(),(q.opts||[]).map(o=>String(o).trim())]);
+/* رقم العملية من محتواها: إن تأخّر ردّ الخادم وأعاد المدرب الضغط لا يُنشأ الاختبار مرتين */
+function opId(key,o){ let a=2166136261,b=5381; for(const c of JSON.stringify(o)){ const n=c.codePointAt(0); a=Math.imul(a^n,16777619); b=Math.imul(b,33)+n|0; } return key+'-'+(a>>>0).toString(36)+(b>>>0).toString(36); }
+const formKey=()=>Date.now().toString(36)+Math.random().toString(36).slice(2,8), saveMs=n=>60000+n*1200;
+function qSum(){ const x=$('lxXx'); if(x)x.hidden=!S.ed.qs.length; const e=$('lxQn'); if(e)e.textContent=`${S.ed.qs.length} سؤال · ${Math.round(S.ed.qs.reduce((t,q)=>t+(Number(q.pts)||0),0)*100)/100} درجة`; }
+const xlAns=q=>q.type==='essay'?'<div class="lx-sub">مقالي، تصحّحه بنفسك</div>':q.type==='short'?`<div class="lx-sub" data-notx>${q.ans.length?'الإجابات المقبولة: '+q.ans.map(esc).join('، '):'تصحّحه بنفسك'}</div>`:q.type==='tf'?`<div class="lx-ro ok">الصحيح: ${q.ans?'صح':'خطأ'}</div>`:ansShow({...q,answer:q.ans});
 const dirtyEd=()=>{ const o=$('lxQs'); if(o)o.closest('.modal-overlay')._dirty=true; };
 const X={
+  xlGet(k){ run(null,async()=>XQ.template(k,QT)); },
+  xlOut(k){ run(null,async()=>{ XQ.export(k,QT,S.ed.qs); if(S.ed.qs.some(q=>q.img))showToast('صُدّرت الأسئلة. الصور لا تنتقل إلى إكسل','i'); }); },
+  xlUp(k,inp){ const f=inp.files[0]; inp.value=''; if(f)run(null,async()=>{
+    const ed=S.ed, r=await XQ.read(f,k,QT), have=new Set(ed.qs.map(qSig)), Q=r.qs.good, fresh=Q.filter(q=>!have.has(qSig(q))), dup=Q.length-fresh.length, bad=[...r.qs.bad.map(b=>({...b,row:'الصف '+b.row})),...r.sets.bad], st=r.sets.out;
+    if(S.ed!==ed||!$('lxQs'))return;
+    const sum=l=>Math.round(l.reduce((t,q)=>t+q.pts,0)*100)/100;
+    const ov=modal('📗 مراجعة ملف إكسل',`<div class="lx-meta">${chip(`${Q.length} سؤال سليم · ${sum(Q)} درجة`,Q.length?'g':'')}${r.qs.bad.length?chip(`${r.qs.bad.length} سؤال يحتاج تصحيحاً`,'r'):''}${dup?chip(`${dup} موجود في النموذج`,'y'):''}</div>
+      ${bad.length?`<div class="stitle">يحتاج تصحيحاً في الملف</div>${bad.map(b=>`<div class="lx-ro lx-xe"><b>${esc(b.row)}</b> ${esc(b.err)}${b.text?`<div class="lx-sub" data-notx>${esc(b.text.slice(0,120))}</div>`:''}</div>`).join('')}<div class="lx-hint">صحّح الملف وارفعه مرة ثانية. الأسئلة الموجودة لا تتكرر.</div>`:''}
+      ${st.length?`${tgl('lxXa','تطبيق إعدادات الملف',true)}<div class="lx-xs" data-notx>${st.map(x=>`<div><span>${esc(x.name)}</span><b>${esc(x.show.length>80?x.show.slice(0,80)+'…':x.show)}</b></div>`).join('')}</div>`:''}
+      ${ed.qs.length&&Q.length?`<div class="mform-group" style="margin-top:12px"><label>الأسئلة الموجودة في النموذج (${ed.qs.length})</label><select id="lxXw" class="lp-in"><option value="add">أبقها وأضف الجديد بعدها</option><option value="all">احذفها وضع أسئلة الملف مكانها</option></select></div>`:''}
+      ${Q.length?`<details class="lx-det" ${bad.length?'':'open'}><summary>معاينة الأسئلة (${Q.length})</summary>${Q.map((q,i)=>`<div class="lx-card"><div class="lx-row" style="align-items:flex-start"><div class="lx-grow">${ut(`${i+1}. ${q.text}`,'lx-qt')}</div>${chip(`${q.pts} درجة`)}</div>${xlAns(q)}</div>`).join('')}</details>`:''}`,
+      `<button class="btn btn-b" data-s></button><button class="btn btn-out" data-n>إلغاء</button>`,'lx-wide');
+    const w=$('lxXw'), a=$('lxXa'), b=ov.querySelector('[data-s]'), all=()=>w&&w.value==='all', list=()=>all()?Q:fresh;
+    const draw=()=>{ const n=list().length, tot=n+(all()?0:ed.qs.length), over=n&&tot>XQ.MAXQ; b.textContent=over?`الحد الأعلى ${XQ.MAXQ} سؤال، والمجموع ${tot}`:n?(all()?`استبدال بـ ${n} سؤال`:`إضافة ${n} سؤال`):a&&a.checked?'تطبيق الإعدادات':'لا جديد لإضافته'; b.disabled=!!over||!(n||(a&&a.checked)); };
+    if(w)w.onchange=draw; if(a)a.onchange=draw; draw();
+    ov.querySelector('[data-n]').onclick=()=>ov.remove();
+    b.onclick=async()=>{ const n=list(); if(n.length&&all()&&!await ask(`ستُحذف ${ed.qs.length} سؤال من النموذج وتحل محلها أسئلة الملف. هل تريد المتابعة؟`,'استبدال'))return;
+      if(a&&a.checked)XQ.apply(st); if(n.length)ed.qs=all()?n:ed.qs.concat(n); ov.remove(); dirtyEd(); qsPaint(); showToast(n.length?`دخل ${n.length} سؤال. راجعها ثم احفظ`:'طُبّقت الإعدادات. راجعها ثم احفظ','s'); };
+  }); },
   qe(i,k,v,re){ S.ed.qs[i][k]=v; dirtyEd(); if(re)qsPaint(); else if(k==='pts')qSum(); },
   qo(i,j,v){ S.ed.qs[i].opts[j]=v; },
   qa(i,j,on){ const q=S.ed.qs[i]; if(q.type==='mcq')q.ans=j; else q.ans=on?[...(q.ans||[]),j]:(q.ans||[]).filter(x=>x!==j); dirtyEd(); },
@@ -516,9 +542,9 @@ const X={
     const secs=await getSecs(), g=id?await call('lmsExamGet',{id}):null, d=new Date(now()+864e5); d.setMinutes(0,0,0);
     const x=g?g.exam:{title:'',body:'',secs:hub?hubKeys():[],opens:d.getTime(),closes:d.getTime()+72e5,mins:30,tries:1,shuffle:true,show:'close',showKey:false,status:'draft'};
     S.ed={locked:!!(g&&g.locked),qs:g?g.questions:[]};
-    const op=(v,t)=>`<option value="${v}" ${x.show===v?'selected':''}>${t}</option>`;
+    const fk=formKey(), op=(v,t)=>`<option value="${v}" ${x.show===v?'selected':''}>${t}</option>`;
     const ov=modal(id?'✏️ تعديل الاختبار':'＋ اختبار جديد',`${S.ed.locked?'<div class="alert aw"><span class="aicon">ℹ️</span>بدأ متدربون هذا الاختبار. تقدر تعدّل النص والإجابة الصحيحة والدرجات، وتُعاد النتائج تلقائياً، لكن لا تضيف أسئلة أو تحذفها.</div>':''}
-      ${secPick(secs,x.secs)}${fld('عنوان الاختبار',`<input id="lxXt" maxlength="160" value="${escAttr(x.title)}">`)}${fld('تعليمات للمتدربين',`<textarea id="lxXb" rows="2" maxlength="4000">${esc(x.body)}</textarea>`)}
+      ${xlBar('exam')}${secPick(secs,x.secs)}${fld('عنوان الاختبار',`<input id="lxXt" maxlength="160" value="${escAttr(x.title)}">`)}${fld('تعليمات للمتدربين',`<textarea id="lxXb" rows="2" maxlength="4000">${esc(x.body)}</textarea>`)}
       <div class="lx-two">${fld('يبدأ',`<input type="datetime-local" id="lxXo" value="${toLocal(x.opens)}">`)}${fld('يُغلق',`<input type="datetime-local" id="lxXc" value="${toLocal(x.closes)}">`)}${fld('المدة (دقيقة)',`<input type="number" id="lxXm" min="1" max="600" value="${x.mins}">`)}${fld('عدد المحاولات',`<input type="number" id="lxXr" min="1" max="10" value="${x.tries}">`)}</div>
       ${fld('متى يرى المتدرب درجته؟',`<select id="lxXs">${op('now','فور التسليم')}${op('close','بعد إغلاق الاختبار')}${op('hold','عندما أعلنها بنفسي')}</select>`)}
       ${tgl('lxXh','ترتيب عشوائي للأسئلة والخيارات لكل متدرب',x.shuffle)}${tgl('lxXk','إظهار الإجابات الصحيحة بعد إغلاق الاختبار',x.showKey)}
@@ -527,7 +553,8 @@ const X={
       `<button class="btn btn-b" data-s="published">${x.status==='published'?'حفظ':'نشر الاختبار'}</button>${x.status==='published'&&S.ed.locked?'':`<button class="btn btn-out" data-s="draft">${x.status==='published'?'إلغاء النشر':'حفظ كمسودة'}</button>`}`,'lx-wide');
     qsPaint();
     ov.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>run(b,async()=>{
-      await call('lmsExamSave',{id,secs:secVals(ov),title:$('lxXt').value,body:$('lxXb').value,opens:fromLocal($('lxXo').value),closes:fromLocal($('lxXc').value),mins:$('lxXm').value,tries:$('lxXr').value,show:$('lxXs').value,shuffle:$('lxXh').checked,showKey:$('lxXk').checked,status:b.dataset.s,questions:S.ed.qs},60000);
+      const o={id,secs:secVals(ov),title:$('lxXt').value,body:$('lxXb').value,opens:fromLocal($('lxXo').value),closes:fromLocal($('lxXc').value),mins:$('lxXm').value,tries:$('lxXr').value,show:$('lxXs').value,shuffle:$('lxXh').checked,showKey:$('lxXk').checked,status:b.dataset.s,questions:S.ed.qs};
+      await call('lmsExamSave',{...o,cid:opId(fk,o)},saveMs(S.ed.qs.length));
       ov.remove(); showToast(b.dataset.s==='draft'?'حُفظت المسودة':'تم حفظ الاختبار','s'); reload('exams'); })); }); },
   async xDel(id){ const x=S.exams.find(y=>y.id===id); if(await ask(`حذف «${x.title}»؟${x.took?` أدّاه ${x.took} متدرب ولن تظهر نتائجهم بعد الحذف.`:''}`,'حذف'))run(null,async()=>{ await call('lmsExamDelete',{id}); reload('exams'); }); },
   xRelease(id,on,b){ run(b,async()=>{ await call('lmsExamRelease',{id,on}); showToast(on?'أُعلنت النتائج للمتدربين':'أُخفيت النتائج','s'); await reload('exams'); }); },
