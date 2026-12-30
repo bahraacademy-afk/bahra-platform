@@ -305,7 +305,7 @@ function attlogCards(){
       <summary style="flex-direction:column;align-items:stretch;text-align:center;gap:6px">
         <div class="atl-date-line" style="font-size:14px">📅 ${atlDayFull(s.date)}</div>
         ${(s.grp||s.term)?`<div class="cc-meta">${s.grp?`شعبة ${esc(String(s.grp).replace(/\.0$/,''))}`:''}${s.grp&&s.term?' · ':''}${s.term?esc(s.term):''}</div>`:''}
-        ${(s.by||s.at)?sentLineHTML(s.by,lpSentAt(s.at),'المرسل','تاريخ الإرسال'):s.owner?sentLineHTML(s.owner,'','مدرب المادة',''):''}
+        ${s.by?sentLineHTML(s.by,'المرسل'):sentLineHTML(s.owner,'مدرب المادة')}
         <div style="display:flex;gap:6px;align-items:center;justify-content:center;flex-wrap:wrap"><span class="pill pr">${absC} غياب</span>${lateC?`<span class="pill py">${lateC} تأخير</span>`:''}<span class="atl-chev">▾</span></div>
       </summary>
       <div style="margin-top:12px;border-top:1px solid var(--border);padding-top:4px">${rowsHtml}</div>
@@ -484,13 +484,8 @@ function lpSender(lp){
   const hit=id?(trainersDB||[]).find(t=>atlDig(t.id)===id):null;
   return String((hit&&hit.name)||(lp&&lp.tname)||'').trim();
 }
-/* وقت الإرسال الفعلي — والمسودة وقت حفظها. */
-function lpWhen(lp){
-  const parts=String(lp.sentAt||'').split(' · عُدّل ');     // الخادم يُلحق كل تعديل بعد التاريخ الأول
-  return lpSentAt(prepIsDraft(lp)?parts[parts.length-1]:(lp.submittedAt||parts[0]));
-}
-function sentLineHTML(name,when,lblName,lblWhen){
-  return `<div class="cc-meta sent-line">${name?`<span>👤 ${lblName}: <b>${esc(name)}</b></span>`:''}${when?`<span>🕔 ${lblWhen}: <b>${esc(when)}</b></span>`:''}</div>`;
+function sentLineHTML(name,lbl){
+  return name?`<div class="cc-meta sent-line"><span>👤 ${lbl}: <b>${esc(name)}</b></span></div>`:'';
 }
 window.lpSender=lpSender;
 function lessonCard(lp,showTrainer,canDelete){
@@ -499,7 +494,7 @@ function lessonCard(lp,showTrainer,canDelete){
     <div class="lp-card-row">
       <div class="lp-card-info"><div class="cc-name">📚 ${esc(lp.material||'—')}${lp.topic?` — ${esc(lp.topic)}`:''}</div>
         ${(()=>{const ss=lpSessions(lp);const first=ss[0]?lpFmtDate(ss[0].date):'—';const more=ss.length>1?` (+${ss.length-1} تاريخ)`:'';return `<div class="cc-meta">${lp.grade?`شعبة ${esc(lp.grade)} · `:''}📅 ${esc(first)}${more}</div>`;})()}
-        ${prepIsDraft(lp)?sentLineHTML(lpSender(lp),lpWhen(lp),'المدرب','تاريخ الحفظ'):sentLineHTML(lpSender(lp),lpWhen(lp)||'غير مسجّل','المرسل','تاريخ الإرسال')}
+        ${sentLineHTML(lpSender(lp),prepIsDraft(lp)?'المدرب':'المرسل')}
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:7px">${prepStatusPill(lp)}</div>
         ${lp.reviewer?`<div class="cc-meta">المراجع: ${esc(lp.reviewer)}${lp.reviewedAt?' · '+esc(lpSentAt(lp.reviewedAt)):''}</div>`:''}
         ${lp.reviewNote?`<div style="font-size:12px;color:var(--acc-y);margin-top:5px">📌 ${esc(lp.reviewNote)}</div>`:''}
@@ -855,7 +850,7 @@ function buildLessonDoc(lp){
   <button class="noprint" onclick="window.print()">🖨️ اطبع الآن</button>
   <button class="closebtn" onclick="window.close()">✕</button>
   <div class="doc-title">نموذج تحضير درس</div>
-  <div class="doc-sub">معهد المعرفة والإبداع العالي للتدريب · ${prepIsDraft(lp)?'مسودة لم تُرسل':'المرسل: '+v(lpSender(lp))+' · تاريخ الإرسال: '+v(lpWhen(lp)||'غير مسجّل')}</div>
+  <div class="doc-sub">معهد المعرفة والإبداع العالي للتدريب · ${prepIsDraft(lp)?'مسودة لم تُرسل':'المرسل: '+v(lpSender(lp))}</div>
   ${body}
   </body></html>`;
   return html;
