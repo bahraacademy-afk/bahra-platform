@@ -19,7 +19,7 @@ S['طلبات الخدمات']=[['h'],...[0,1,2,3].map(i=>{const r=Array(39).fil
 S['التخصصات']=[['h'],['إلكترونيات','نشط','']];
 const U={s:{id:'44100',name:names[0],role:'s',grp:'1',spec:'إلكترونيات',ph:'0500000010',status:'نشط'},t:{id:'201',name:T,role:'t',spec:'إلكترونيات'},a:{id:'901',name:'مدير تجريبي',role:'a',title:'مدير',rank:'مدير',pos:'مدير'}};
 function rowsFor(role,tab){let r=S[tab]||[['h']];if(role==='s'&&['سجل المقررات','طلبات الخدمات'].includes(tab))r=[r[0],...r.slice(1).filter(x=>x[1]==='44100')];if(role==='s'&&tab==='قاعدة الغياب')r=[r[0],...r.slice(1).filter(x=>x[0]==='44100')];return r}
-exports.U=U;
+exports.U=U; exports.S=S;
 exports.install=async(ctx,role,delay=0)=>{
  await ctx.route('**/*',async rt=>{const u=new URL(rt.request().url());
   if(u.hostname==='localhost')return rt.continue();

@@ -912,7 +912,7 @@ const tPgs={
   home:()=>{
     const crs=uniqCourseNames(students);
     const avg=avgScoredNum(students);
-    const warns=students.filter(hasIssue).length;
+    const warns=typeof ntCount==='function'?ntCount():students.filter(hasIssue).length;
     // تحديد حالة المقرر: حالي إذا فيه ولو متدرب واحد حالته "حالي"
     const courseStatus=course=>{
       const ss=students.filter(s=>sameCourse(s.course,course));
@@ -941,7 +941,7 @@ const tPgs={
       <div class="mcard mc-b" onclick="showTrainerStat('students')" style="cursor:pointer"><div class="micon">👥</div><div class="mnum cb" data-target="${[...new Set(students.map(s=>s.sid))].length}">${[...new Set(students.map(s=>s.sid))].length}</div><div class="mlbl">إجمالي المتدربين</div></div>
       <div class="mcard mc-g" onclick="showTrainerStat('current')" style="cursor:pointer"><div class="micon">🟢</div><div class="mnum cg" data-target="${currentCrs.length}">${currentCrs.length}</div><div class="mlbl">مقررات حالية</div></div>
       <div class="mcard mc-r" onclick="showTrainerStat('avg')" style="cursor:pointer"><div class="micon">📊</div><div class="mnum ${avg>=70?'cg':avg>=60?'cy':'cr'}" data-target="${avg}" data-suffix="%">${avg}%</div><div class="mlbl">متوسط الدرجات</div></div>
-      <div class="mcard mc-y" onclick="showTrainerStat('alerts')" style="cursor:pointer"><div class="micon">⚠️</div><div class="mnum cy" data-target="${warns}">${warns}</div><div class="mlbl">اشعارات</div></div>
+      <div class="mcard mc-y" onclick="showTPage('alerts',document.getElementById('sn-alerts'))" style="cursor:pointer"><div class="micon">⚠️</div><div class="mnum cy" data-target="${warns}">${warns}</div><div class="mlbl">متدرب يحتاج متابعة</div></div>
     </div>
     <div class="stitle">🟢 مقرراتك الحالية ${currentCrs.length?`(${currentCrs.length})`:''}</div>
     ${currentCrs.length?currentCrs.map(c=>courseCard(c,false)).join(''):'<div class="alert ab"><span class="aicon">📭</span>لا توجد مقررات حالية الآن</div>'}

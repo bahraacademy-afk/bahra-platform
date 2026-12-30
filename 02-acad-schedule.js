@@ -1854,7 +1854,7 @@ function reqInCurrentHalf_(r){
 function getNotifications(){
   const list=[];if(!requests||!requests.length)return list;
   if(user.role==='a'){
-    requests.filter(r=>reqFinal(r)==='جديد'&&(user.role==='a'||reqCat(r)==='صيانة')).slice(0,30).forEach(r=>list.push({type:'aw',icon:reqCat(r)==='صيانة'?'🔧':'📩',msg:`${esc(REQ_CATS[reqCat(r)].label)} جديد — ${esc(r.sname||'')}${r.location?' · '+esc(r.location):''}`}));
+    requests.filter(r=>reqFinal(r)==='جديد'&&(user.role==='a'||reqCat(r)==='صيانة')).slice(0,30).forEach(r=>list.push({type:'aw',icon:reqCat(r)==='صيانة'?'🔧':'📩',msg:`${esc((REQ_CATS[reqCat(r)]||{}).label||r.type||'طلب')} جديد — ${esc(r.sname||'')}${r.location?' · '+esc(r.location):''}`}));
     return list;
   }
   requests.filter(r=>String(r.sid)===String(user.id)).forEach(r=>{

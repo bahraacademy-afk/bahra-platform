@@ -530,10 +530,10 @@ const VIEW={community:viewCommunity,assigns:viewAssigns,exams:viewExams};
 const baseNotifs=getNotifications;
 window.getNotifications=function(){
   const l=baseNotifs(), h=mine(); if(!h)return l; const add=[];
-  (h.exams||[]).forEach(x=>{ if(x.active||x.opens<=now())add.push({type:'aw',icon:'🧪',msg:`اختبار مفتوح: ${esc(x.title)} — ${left(x.closes)}`}); });
-  (h.assigns||[]).forEach(a=>{ if(a.back)add.push({type:'aw',icon:'↩️',msg:`أعاد المدرب واجباً للتعديل: ${esc(a.title)}`}); else if(a.due>now()&&a.due-now()<2*864e5)add.push({type:'aw',icon:'📤',msg:`واجب قريب: ${esc(a.title)} — ${left(a.due)}`}); });
-  if(h.todo)add.push({type:'aw',icon:'📥',msg:`${h.todo} تسليم بانتظار التصحيح`});
-  if(h.reports)add.push({type:'ad',icon:'🚩',msg:`${h.reports} بلاغ مفتوح في المجتمع`});
+  (h.exams||[]).forEach(x=>{ if(x.active||x.opens<=now())add.push({pg:'exams',t:'اختبار مفتوح',s:x.title,w:left(x.closes),k:x.id,type:'aw',icon:'🧪',msg:`اختبار مفتوح: ${esc(x.title)} — ${left(x.closes)}`}); });
+  (h.assigns||[]).forEach(a=>{ if(a.back)add.push({pg:'assigns',t:'واجب أعاده المدرب للتعديل',s:a.title,k:a.id+'b',type:'aw',icon:'↩️',msg:`أعاد المدرب واجباً للتعديل: ${esc(a.title)}`}); else if(a.due>now()&&a.due-now()<2*864e5)add.push({pg:'assigns',t:'واجب قريب موعده',s:a.title,w:left(a.due),k:a.id,type:'aw',icon:'📤',msg:`واجب قريب: ${esc(a.title)} — ${left(a.due)}`}); });
+  if(h.todo)add.push({pg:'assigns',n:h.todo,t:'تسليم بانتظار التصحيح',type:'aw',icon:'📥',msg:`${h.todo} تسليم بانتظار التصحيح`});
+  if(h.reports)add.push({pg:'community',n:h.reports,t:'بلاغ مفتوح في المجتمع',type:'ad',icon:'🚩',msg:`${h.reports} بلاغ مفتوح في المجتمع`});
   return add.concat(l);
 };
 /* تبديل الحساب على الجهاز نفسه: لا يبقى شيء من حساب سابق */

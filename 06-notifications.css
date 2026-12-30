@@ -1,0 +1,72 @@
+/* 🔔 الإشعارات — يعمل مع 11-notifications.js. كل الألوان من رموز الهوية فتتبع المظهر المختار */
+.nt{max-width:980px;margin-inline:auto}
+.nt button,.nt-ov button{font-family:Tajawal,sans-serif}
+.nt i,.nt-ov i{font-style:normal}
+.nt-head{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;flex-wrap:wrap;margin-bottom:16px}
+.nt-head h2{font-size:21px;font-weight:800;margin:0;color:var(--text)}
+.nt-head p{margin:3px 0 0;font-size:14px;color:var(--muted)}.nt-head p b{color:var(--text);font-weight:800}
+.nt-seg{display:flex;padding:4px;border-radius:13px;background:var(--card2-soft);border:1px solid var(--border)}
+.nt-seg button,.nt-kinds button{min-height:40px;padding:0 14px;border:0;border-radius:10px;background:none;color:var(--muted);font-size:13.5px;font-weight:700;cursor:pointer;white-space:nowrap}
+.nt-seg button[aria-pressed=true]{background:var(--brand-1);color:#fff}
+.nt-seg i,.nt-kinds i{font-variant-numeric:tabular-nums;opacity:.85;margin-inline-start:3px}
+.nt-tools{display:flex;flex-wrap:wrap;gap:10px;margin-bottom:14px}
+.nt-q,.nt-g{height:44px;border-radius:12px;border:1px solid var(--border);background:var(--card);color:var(--text);font:500 15px Tajawal,sans-serif;padding:0 14px}
+.nt-q{flex:1 1 240px;min-width:0}.nt-g{flex:0 1 160px;font-weight:700}.nt-g option{background:var(--bg2);color:var(--text)}
+.nt-kinds{flex:1 1 100%;display:flex;gap:7px;overflow-x:auto;scrollbar-width:none}.nt-kinds::-webkit-scrollbar{display:none}
+.nt-kinds button{border:1px solid var(--border);background:var(--card);flex-shrink:0}
+.nt-kinds button[aria-pressed=true]{color:var(--acc-b);border-color:var(--acc-b);background:color-mix(in srgb,var(--brand-1) 14%,transparent)}
+.nt-h{font-size:13px;font-weight:700;color:var(--muted);margin:16px 4px 8px}
+.nt-list{list-style:none;margin:0;padding:0;background:var(--card);border:1px solid var(--border);border-radius:16px;overflow:hidden}
+.nt-row+.nt-row{border-top:1px solid var(--border)}
+.nt-row.on{background:color-mix(in srgb,var(--brand-1) 7%,transparent)}
+.nt-top{display:flex;align-items:center;gap:6px;padding-inline-end:10px}
+.nt-main{flex:1;min-width:0;display:flex;align-items:center;gap:12px;min-height:62px;padding:9px 16px;border:0;background:none;color:var(--text);text-align:start;cursor:pointer}
+.nt-main:focus-visible{outline-offset:-3px}
+.nt-who{flex:1;min-width:0}.nt-who b{display:block;font-size:15px;font-weight:700;line-height:1.5}.nt-who small{font-size:12.5px;color:var(--muted)}
+.nt-chips{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
+.nt-chip{font-size:12.5px;line-height:1.5;padding:3px 10px;border-radius:8px;white-space:nowrap;font-weight:600;font-variant-numeric:tabular-nums}
+.nt-chip b{font-weight:800}
+.nt .r,.nt-ic.r{--c:var(--acc-r)}.nt .y,.nt-ic.y{--c:var(--acc-y)}.nt .b,.nt-ic.b{--c:var(--acc-b)}.nt-ic.g{--c:var(--acc-g)}
+.nt-chip,.nt-why>span{color:var(--c);background:color-mix(in srgb,var(--c) 13%,transparent)}
+.nt-chev{width:18px;height:18px;color:var(--muted);transition:transform .18s}.nt-row.on .nt-chev{transform:rotate(180deg)}
+.nt-ok{display:inline-flex;align-items:center;gap:6px;min-height:44px;padding:0 12px;border-radius:11px;border:1px solid var(--border);background:none;color:var(--muted);font-size:13px;font-weight:700;cursor:pointer;white-space:nowrap}
+.nt-ok .ux-ic{width:18px;height:18px}
+.nt-ok:hover{color:var(--acc-g);border-color:var(--acc-g)}.nt-ok[data-nt=undo]:hover{color:var(--acc-b);border-color:var(--acc-b)}
+.nt-det{padding:0 16px 14px}
+.nt-det ul{list-style:none;margin:0;padding:0}
+.nt-det li{display:flex;justify-content:space-between;align-items:center;gap:8px 16px;flex-wrap:wrap;padding:9px 0;border-top:1px solid var(--border)}
+.nt-crs b{font-size:14px;font-weight:600}.nt-crs small{display:block;font-size:12px;color:var(--muted)}
+.nt-why{display:flex;flex-wrap:wrap;gap:6px}.nt-why>span{font-size:12.5px;font-weight:600;padding:3px 10px;border-radius:8px}
+.nt-why bdi{font-weight:800;direction:ltr;unicode-bidi:isolate}
+.nt-acts{display:flex;flex-wrap:wrap;gap:8px;padding-top:12px}.nt-acts .btn{min-height:40px}
+.nt-more{display:block;margin:14px auto 0;min-height:44px}
+.nt-note{margin-top:16px;color:var(--muted);font-size:13px;line-height:1.8}.nt-note summary{cursor:pointer;font-weight:700;min-height:36px;width:fit-content}.nt-note p{margin:4px 0;max-width:68ch}
+.nt-mail{margin-top:26px}.nt-mail .nt-note{margin-top:0}
+.nt-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:44px 20px;text-align:center;color:var(--muted);font-size:14px;line-height:1.8}
+.nt-empty>.ux-ic{width:34px;height:34px;color:var(--acc-b)}.nt-empty b{font-size:16px;color:var(--text)}.nt-empty .btn{margin-top:8px}
+
+/* لوحة الجرس */
+.nt-ov.modal-overlay{display:block;padding:0;overflow:hidden;background:rgba(6,12,22,.32);backdrop-filter:none;-webkit-backdrop-filter:none;animation:none}
+.nt-panel{position:absolute;width:420px;max-width:calc(100vw - 24px);max-height:min(620px,calc(100dvh - 100px));display:flex;flex-direction:column;background:var(--bg2);color:var(--text);border:1px solid var(--border);border-radius:18px;overflow:hidden;box-shadow:0 20px 50px rgba(0,0,0,.35)}
+body.light-mode .nt-panel{background:#fff}
+.nt-panel header{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid var(--border)}
+.nt-panel h2{font-size:17px;font-weight:800;margin:0;outline:0!important}
+.nt-body{overflow-y:auto;padding:2px 8px 12px;overscroll-behavior:contain}.nt-body .nt-h{margin:12px 10px 4px}
+.nt-i{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;padding:8px 10px;border:0;border-radius:12px;background:none;color:var(--text);text-align:start;cursor:pointer}
+.nt-i:hover{background:color-mix(in srgb,var(--brand-1) 12%,transparent)}
+.nt-ic{--c:var(--muted);width:38px;height:38px;flex-shrink:0;display:grid;place-items:center;border-radius:11px;color:var(--c);background:color-mix(in srgb,var(--c) 14%,transparent)}
+.nt-tx{flex:1;min-width:0}.nt-tx b{display:block;font-size:14px;font-weight:700;line-height:1.5}
+.nt-tx small{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;font-size:12.5px;line-height:1.55;color:var(--muted)}
+.nt-end{display:flex;flex-direction:column;align-items:flex-end;gap:6px;flex-shrink:0}.nt-end small{font-size:11.5px;color:var(--muted);white-space:nowrap}
+.nt-dot{width:9px;height:9px;border-radius:50%;background:var(--acc-b)}
+
+@media(max-width:700px){
+  .nt-panel{inset-inline:0;bottom:0;width:100%;max-width:none;max-height:82dvh;border-radius:20px 20px 0 0;border-width:1px 0 0;padding-bottom:env(safe-area-inset-bottom)}
+  .nt-seg{width:100%}.nt-seg button{flex:1;padding:0 6px}
+  .nt-g{flex:0 0 122px;padding:0 10px}.nt-q{flex:1 1 0;font-size:16px}
+  .nt-main{flex-wrap:wrap;gap:4px 10px;padding:11px 14px;position:relative}
+  .nt-who{flex:1 1 100%;padding-inline-end:26px}.nt-chips{justify-content:flex-start}
+  .nt-main .nt-chev{position:absolute;inset-inline-end:8px;top:16px}
+  .nt-ok{width:46px;height:46px;padding:0;justify-content:center;flex-shrink:0}.nt-ok span{display:none}
+  .nt-det li{align-items:flex-start;flex-direction:column}
+}
