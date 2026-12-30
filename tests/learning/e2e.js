@@ -47,7 +47,7 @@ const srv=http.createServer((q,r)=>{ const f=path.join(ROOT,decodeURIComponent(q
   await s.fill('.lx-exam textarea','الذاكرة مؤقتة والتخزين دائم.'); await s.click('#lxFin'); await s.click('.lx-modal [data-y]'); await s.waitForSelector('text=سُلّم الاختبار');
   await t.evaluate(()=>lx.reload('exams')); await t.waitForSelector('text=1 بانتظار التصحيح'); await t.click('text=النتائج والتصحيح'); await shot(t,'results-desktop'); await t.click('td .btn:has-text("تصحيح")'); await t.locator('[data-q]').last().fill('1'); await t.click('.lx-modal [data-s]'); await t.waitForSelector('td:has-text("3 / 3")');
   // الإدارة
-  const a=await login(3,'1',desk); for(const pg of ['community','assigns','exams']){ await nav(a,pg); await a.waitForSelector(`#lx-${pg} .lx-card`); } await nav(a,'community'); await a.waitForSelector('text=البلاغات');
+  const a=await login(3,'1',desk); for(const [pg,l] of [['community','المجتمع والقروبات'],['assigns','الواجبات'],['exams','الاختبارات']]){ const x=await a.textContent('#sn-'+pg); if(!x.includes(l))throw new Error('اسم القائمة: '+x); } for(const pg of ['community','assigns','exams']){ await nav(a,pg); await a.waitForSelector(`#lx-${pg} .lx-card`); } await nav(a,'community'); await a.waitForSelector('text=البلاغات');
   // الوضع النهاري + لا تمرير أفقي
   for(const pg of ['community','assigns','exams','home']){ await nav(s,pg); await s.waitForTimeout(200); A.ok(await s.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow '+pg); }
   await s.evaluate(()=>{document.querySelectorAll('.modal-overlay').forEach(x=>x.remove());document.body.classList.add('light-mode');}); await nav(s,'exams'); await s.waitForSelector('#lx-exams .lx-card'); await shot(s,'light-phone');
