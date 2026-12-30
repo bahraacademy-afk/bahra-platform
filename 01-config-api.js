@@ -1938,7 +1938,7 @@ function warmServer(){
    تبقى أعطالٌ مُصلَحةٌ ظاهرة، ولا شيء في الواجهة يقول السبب. الآن
    يقارن العميل بصمته ببصمة الخادم ويقولها صراحةً.
    ⚠️ ارفع الرقمين معاً عند كل تعديل جوهري. */
-const CLIENT_BUILD='2026-12-30';
+const CLIENT_BUILD='2026-12-30.2';
 let SERVER_BUILD=null;
 function buildSeen(r){
   try{

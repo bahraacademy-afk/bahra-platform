@@ -114,3 +114,23 @@ body:not(.light-mode) .lx-modal{background:var(--bg2)}
   .lx .lp-in,.lx-modal .lp-in,.lx-exam .lp-in,.lx-modal input,.lx-modal textarea,.lx-modal select{font-size:16px!important}
 }
 @media(prefers-reduced-motion:reduce){.lx-skel{animation:none}}
+/* صفحة المقرر وسجل الدرجات */
+.lx-hub{overflow-x:auto}.lx-hub button{white-space:nowrap;padding:0 14px}
+.lx-fil{margin-bottom:12px;max-width:340px}
+.lx-book{overflow-x:auto}.lx-book th,.lx-book td{white-space:nowrap}
+.lx-book th:first-child,.lx-book td:first-child{position:sticky;inset-inline-start:0;background:var(--bg2);z-index:1;text-align:start}
+.lx-book th button{border:0;background:none;color:inherit;font:inherit;cursor:pointer;min-height:36px}
+.lx-book th button:hover{text-decoration:underline}
+.lx-book th button span{display:inline-block;max-width:170px;overflow:hidden;text-overflow:ellipsis;vertical-align:bottom}
+.lx-book th i{display:block;font-style:normal;font-weight:400;font-size:11px;opacity:.8}
+/* نوع الواجب */
+.lx-kinds{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.lx-modal .lx-kind{display:flex;align-items:center;gap:12px;padding:12px;margin:0;border:1px solid var(--border);border-radius:14px;cursor:pointer;color:var(--text);text-transform:none;letter-spacing:0}
+.lx-kind:has(input:checked){border-color:var(--brand-1);background:var(--brand-tint)}
+.lx-kind:has(input:disabled){cursor:default}.lx-kind:has(input:disabled):not(:has(input:checked)){opacity:.45}
+.lx-kind input{position:absolute;opacity:0;width:1px!important;height:1px!important}.lx-kind:focus-within{outline:2px solid var(--brand-1)}
+.lx-kind b{display:block;font-size:14px}.lx-kind i{font-style:normal;font-size:12px;color:var(--muted);line-height:1.6}
+[data-k][hidden],[data-rest][hidden]{display:none}
+@media(max-width:768px){.lx-kinds{grid-template-columns:1fr}.lx-fil{max-width:none}}
+.lx .banner{animation:none}   /* الصفحة تُعاد كتابتها مع كل تحديث، فلا تومض الترويسة */
+.lx-modal .lx-opts label{padding:9px 14px!important}

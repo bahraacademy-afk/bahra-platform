@@ -13,6 +13,11 @@ function LMS_ss_(){ return ssOne_(); }
 /* المقارنة نفسها المستعملة في الخادم: تتجاهل الألقاب والهمزات. */
 function LMS_sameName_(a, b){ var x = nameKey_(a); return !!x && x === nameKey_(b); }
 
+function LMS_nameKey_(s){ return nameKey_(s); }
+
+/* «الجدول»: A الشعبة · B اليوم · C الحصة · E المادة. منه نعرف الشعب التي تدرس معاً. */
+function LMS_schedule_(){ return safeValues_(TAB.schedule) || []; }
+
 /* كل صفوف «سجل المقررات» كما هي. */
 function LMS_registryAll_(){ return safeValues_(TAB.records); }
 

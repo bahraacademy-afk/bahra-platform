@@ -7,8 +7,8 @@
  *  الربط بسطرٍ واحد في أول doGet وأول doPost:
  *      var lms = LMS_tryHandle_(e); if (lms) return lms;
  *
- *  خمس دوالّ يحتاجها من بقية الخادم موجودة في 07_Learning_Auth.gs:
- *      LMS_verifyToken_ · LMS_ss_ · LMS_sameName_ · LMS_registryAll_ · LMS_registryRowsFor_
+ *  دوالّ يحتاجها من بقية الخادم موجودة في 07_Learning_Auth.gs:
+ *      LMS_verifyToken_ · LMS_ss_ · LMS_sameName_ · LMS_nameKey_ · LMS_schedule_ · LMS_registryAll_ · LMS_registryRowsFor_
  *
  *  قواعد لا تُكسر:
  *   • كل صلاحية تُفحص هنا. إخفاء زرٍّ في الواجهة ليس حماية.
@@ -24,8 +24,8 @@ var LMS_TABS = {
   reports:  ['تعلم_البلاغات',    ['id','postId','commentId','by','byName','reason','at','done','doneBy']],
   groups:   ['تعلم_القروبات',    ['id','name','about','join','post','by','byName','at','del']],
   members:  ['تعلم_الأعضاء',     ['id','groupId','user','name','role','at','del']],
-  assigns:  ['تعلم_الواجبات',    ['id','secs','code','course','title','body','files','due','late','max','status','by','byName','at','editedAt','del']],
-  subs:     ['تعلم_التسليمات',   ['id','assignId','sid','name','grp','body','files','at','isLate','status','grade','note','gradedBy','gradedAt']],
+  assigns:  ['تعلم_الواجبات',    ['id','secs','code','course','title','body','files','due','late','max','status','by','byName','at','editedAt','del','kind','count','tries','showKey']],
+  subs:     ['تعلم_التسليمات',   ['id','assignId','sid','name','grp','body','files','at','isLate','status','grade','note','gradedBy','gradedAt','answers','n']],
   exams:    ['تعلم_الاختبارات',  ['id','secs','code','course','title','body','opens','closes','mins','tries','shuffle','show','showKey','released','max','count','status','by','byName','at','editedAt','del']],
   questions:['تعلم_الأسئلة',     ['id','examId','ord','type','text','img','opts','ans','pts','del']],
   attempts: ['تعلم_المحاولات',   ['id','examId','sid','name','grp','startAt','endAt','doneAt','status','answers','auto','manual','score','pending','leaves']],
@@ -33,7 +33,7 @@ var LMS_TABS = {
 };
 var LMS_JSON = {files:1, secs:1, opts:1, ans:1, answers:1, manual:1};
 var LMS_NUM  = {at:1,editedAt:1,due:1,max:1,grade:1,gradedAt:1,opens:1,closes:1,mins:1,tries:1,count:1,ord:1,pts:1,
-                startAt:1,endAt:1,doneAt:1,auto:1,score:1,leaves:1,size:1};
+                startAt:1,endAt:1,doneAt:1,auto:1,score:1,leaves:1,size:1,n:1};
 var LMS_BOOL = {pinned:1,del:1,on:1,done:1,late:1,isLate:1,shuffle:1,showKey:1,released:1,pending:1};
 
 var LMS_LIMITS = {body:8000, comment:2000, title:160, files:5, fileBytes:8*1024*1024, answer:6000, questions:100, graceMs:90*1000, cell:49000};
@@ -48,7 +48,7 @@ var LMS_ACTIONS = {
   lmsGroups:LMS_groupsList_, lmsGroupSave:LMS_groupSave_, lmsGroupDelete:LMS_groupDelete_, lmsGroupJoin:LMS_groupJoin_,
   lmsGroupLeave:LMS_groupLeave_, lmsMembers:LMS_membersList_, lmsMembersAdd:LMS_membersAdd_, lmsMemberRemove:LMS_memberRemove_,
   lmsAssigns:LMS_assignsList_, lmsAssignSave:LMS_assignSave_, lmsAssignDelete:LMS_assignDelete_,
-  lmsSubmit:LMS_submit_, lmsSubs:LMS_subsList_, lmsGrade:LMS_grade_,
+  lmsAssignGet:LMS_assignGet_, lmsAssignPaper:LMS_assignPaper_, lmsSubmit:LMS_submit_, lmsSubs:LMS_subsList_, lmsGrade:LMS_grade_, lmsBook:LMS_book_,
   lmsExams:LMS_examsList_, lmsExamGet:LMS_examGet_, lmsExamSave:LMS_examSave_, lmsExamDelete:LMS_examDelete_,
   lmsExamStart:LMS_examStart_, lmsExamAnswers:LMS_examAnswers_, lmsExamSubmit:LMS_examSubmit_, lmsExamReview:LMS_examReview_,
   lmsExamResults:LMS_examResults_, lmsAttemptGrade:LMS_attemptGrade_, lmsExamRelease:LMS_examRelease_
@@ -140,6 +140,7 @@ function LMS_sheet_(t){
     sh.getRange(1, 1, 1, def[1].length).setValues([def[1]]);
     sh.setFrozenRows(1);
   }
+  var w = sh.getMaxColumns(); if (w < def[1].length) sh.insertColumnsAfter(w, def[1].length - w);   // تبويب مقصوص الأعمدة
   return (LMS_MEMO[k] = sh);
 }
 /* نصٌّ يبدأ بـ = أو + يصير معادلة في الشيت. علامةٌ خفية تسبقه عند الكتابة وتُزال عند القراءة. */
@@ -157,14 +158,21 @@ function LMS_dec_(f, v){
   if (LMS_NUM[f]) return v === '' ? null : Number(v);
   return v;
 }
+/* الأعمدة الجديدة تُضاف في آخر التبويب فقط، فلا يتحرك عمود قديم ولا تتغيّر بياناته. */
+function LMS_widen_(sh, cols, head){
+  var c = 0; while (c < cols.length && head[c] === cols[c]) c++;
+  sh.getRange(1, c + 1, sh.getMaxRows(), cols.length - c).setNumberFormat('@');
+  sh.getRange(1, c + 1, 1, cols.length - c).setValues([cols.slice(c)]);
+}
 function LMS_all_(t){
   if (LMS_MEMO[t]) return LMS_MEMO[t];
   var cols = LMS_TABS[t][1], sh = LMS_sheet_(t), n = sh.getLastRow(), out = [];
-  if (n > 1){
-    var v = sh.getRange(2, 1, n - 1, cols.length).getValues();
-    for (var i = 0; i < v.length; i++){
+  if (n > 0){
+    var v = sh.getRange(1, 1, n, cols.length).getValues();
+    if (v[0][cols.length - 1] !== cols[cols.length - 1]) LMS_widen_(sh, cols, v[0]);   // نسخة أقدم من التبويب: أعمدة جديدة في آخره
+    for (var i = 1; i < v.length; i++){
       if (v[i][0] === '') continue;
-      var o = {_row:i + 2};
+      var o = {_row:i + 1};
       for (var c = 0; c < cols.length; c++) o[cols[c]] = LMS_dec_(cols[c], v[i][c]);
       out.push(o);
     }
@@ -194,17 +202,73 @@ function LMS_user_(token){
   if (!u.name) u.name = u.scope.name || u.id;
   return u;
 }
-/* شُعب المستخدم الحالية، محفوظة خمس دقائق حتى لا يُقرأ السجل مع كل ضغطة. */
-function LMS_scope_(u){
-  var cache = CacheService.getScriptCache(), ck = 'lms_sc2_' + u.key + '_' + LMS_hash_(u.name), hit = cache.get(ck);
-  if (hit){ try { return JSON.parse(hit); } catch (x) {} }
-  var rows = LMS_registryRowsFor_(u, u.token) || [], map = {}, nm = '';
-  for (var i = 1; i < rows.length; i++){
+/* ─────────────── الفصل الواحد: شُعب تدرس المادة معاً ───────────────
+   المنصة تدمج في الجدول الشعبَ التي لها نفس المادة والمدرب والوقت. وهنا القاعدة نفسها:
+    • شعبتان لنفس المقرر والنصف والمدرب، وبينهما حصة في الوقت نفسه ⇒ فصل واحد.
+    • شعبة ليس لها حصة لهذه المادة في الجدول (متدرب إعادة مثلاً) ⇒ تنضم إلى فصل
+      المدرب نفسه في المادة، إن كان واحداً لا غير. فإن تعدّد لم نخمّن وبقيت وحدها.
+   النتيجة: a = الشعب الجارية · m = شعب كل فصل مدموج · d = أيام المادة. */
+function LMS_classes_(){
+  if (LMS_MEMO.cls) return LMS_MEMO.cls;
+  var cache = CacheService.getScriptCache(), hit = cache.get('lms_cls1');
+  if (hit){ try { return (LMS_MEMO.cls = JSON.parse(hit)); } catch (x) {} }
+  var rows = LMS_registryAll_() || [], secs = {}, by = {}, sl = {}, dy = {}, out = {a:{}, m:{}, d:{}}, i, k;
+  LMS_schedule_().forEach(function(r, n){
+    var g = String(r[0] == null ? '' : r[0]).trim(), c = LMS_nameKey_(r[4]), day = LMS_name_(r[1]);
+    if (!n || !g || !c || !day || g.indexOf('ط#') === 0) return;              // «ط#» جدول خاص بمتدرب واحد
+    var id = c + '|' + LMS_grpKey_(g); (sl[id] = sl[id] || {})[day + '|' + LMS_digits_(r[2]).trim()] = 1;
+    dy[id] = dy[id] || []; if (dy[id].indexOf(day) < 0) dy[id].push(day);
+  });
+  for (i = 1; i < rows.length; i++){
     var r = rows[i]; if (!r || !r[1] || !LMS_active_(r[11])) continue;
+    k = LMS_sec_(r[4], r[3], r[10]); out.a[k] = 1;
+    var o = secs[k] || (secs[k] = {k:k, id:LMS_nameKey_(r[5]) + '|' + LMS_grpKey_(r[3]), tr:'', b:LMS_code_(r[4]) + '|' + LMS_name_(r[10]).replace(/\s/g, '')});
+    if (!o.tr) o.tr = LMS_nameKey_(r[6]);
+  }
+  for (k in secs){ var q = secs[k]; if (dy[q.id]) out.d[k] = dy[q.id]; if (q.tr) (by[q.b + '|' + q.tr] = by[q.b + '|' + q.tr] || []).push(q); }
+  for (k in by){
+    if (by[k].length < 2) continue;
+    var sets = [], none = [];
+    by[k].forEach(function(q){
+      var mine = sl[q.id]; if (!mine){ none.push(q.k); return; }
+      var join = sets.filter(function(t){ return Object.keys(mine).some(function(x){ return t.s[x]; }); });
+      var one = {ks:[q.k], s:{}}; Object.keys(mine).forEach(function(x){ one.s[x] = 1; });
+      join.forEach(function(t){ one.ks = one.ks.concat(t.ks); for (var x in t.s) one.s[x] = 1; sets.splice(sets.indexOf(t), 1); });
+      sets.push(one);
+    });
+    if (sets.length === 1) sets[0].ks = sets[0].ks.concat(none);
+    sets.forEach(function(t){
+      if (t.ks.length < 2) return; t.ks.sort();
+      var days = null; t.ks.forEach(function(x){ days = days || out.d[x]; });
+      t.ks.forEach(function(x){ out.m[x] = t.ks; if (!out.d[x] && days) out.d[x] = days; });
+    });
+  }
+  try { cache.put('lms_cls1', JSON.stringify(out), 300); } catch (x2) {}
+  return (LMS_MEMO.cls = out);
+}
+function LMS_grpKey_(g){ var t = LMS_name_(LMS_digits_(g)).replace(/^(ال)?شعب[ةه]\s*/, ''), m = t.match(/^0*([0-9]+)(\.0+)?$/); return m ? m[1] : t; }
+/* الشُعب المخزّنة في عنصر + كل شعبة تدرس معها في الفصل نفسه الآن. */
+function LMS_expand_(keys){
+  var m = LMS_classes_().m, seen = {}, out = [];
+  (keys || []).forEach(function(k){ (m[k] || [k]).forEach(function(x){ if (!seen[x]){ seen[x] = 1; out.push(x); } }); });
+  return out;
+}
+/* انتهى نصفه: لم تبقَ في شُعبه أي مادة «حالي». يُعرض للاطلاع ولا يُكتب فيه. */
+function LMS_past_(keys){ var a = LMS_classes_().a; return !(keys || []).some(function(k){ return a[k]; }); }
+
+/* شُعب المستخدم الحالية ومعها شُعب الأنصاف المنتهية (past)، محفوظة خمس دقائق حتى لا يُقرأ السجل مع كل ضغطة. */
+function LMS_scope_(u){
+  var cache = CacheService.getScriptCache(), ck = 'lms_sc3_' + u.key + '_' + LMS_hash_(u.name), hit = cache.get(ck);
+  if (hit){ try { return JSON.parse(hit); } catch (x) {} }
+  var rows = LMS_registryRowsFor_(u, u.token) || [], map = {}, nm = '', C = LMS_classes_();
+  for (var i = 1; i < rows.length; i++){
+    var r = rows[i]; if (!r || !r[1]) continue;
     if (u.role === 's' && LMS_sid_(r[1]) !== LMS_sid_(u.id)) continue;
+    var k = LMS_sec_(r[4], r[3], r[10]), act = LMS_active_(r[11]);
+    /* صفٌّ غير حالي في شعبة ما زالت تدرس = متدرب خرج منها، فلا يدخلها */
+    if (!act && (C.a[k] || !String(r[11] || '').trim() || !/[0-9]/.test(LMS_digits_(r[10])))) continue;
     if (u.role === 's') nm = LMS_name_(r[2]);
-    var k = LMS_sec_(r[4], r[3], r[10]);
-    if (!map[k]) map[k] = {k:k, code:String(r[4]).trim(), grp:String(r[3]).trim(), term:String(r[10] || '').trim(), course:LMS_name_(r[5]), own:false, n:0};
+    if (!map[k]) map[k] = {k:k, code:String(r[4]).trim(), grp:String(r[3]).trim(), term:LMS_name_(r[10]), course:LMS_name_(r[5]), own:false, n:0, past:!act};
     map[k].n++;
     if (u.role === 't' && LMS_sameName_(r[6], u.name)) map[k].own = true;
   }
@@ -212,11 +276,27 @@ function LMS_scope_(u){
   try { cache.put(ck, JSON.stringify(sc), 300); } catch (x) {}
   return sc;
 }
+/* شُعب المستخدم مجموعةً في فصول: كل فصل مرة واحدة. */
+function LMS_classList_(u, withPast){
+  var C = LMS_classes_(), by = {}, out = [];
+  u.scope.secs.forEach(function(s){
+    if (s.past && !withPast) return;
+    var ks = C.m[s.k] || [s.k], id = ks.join('~'), o = by[id];
+    if (!o) out.push(o = by[id] = {k:s.k, ks:ks, grps:ks.map(function(k){ return k.split('|')[1]; }), code:s.code, course:s.course, term:s.term, days:C.d[s.k] || [], own:false, n:0, past:!!s.past});
+    o.n += s.n; o.own = o.own || s.own;
+  });
+  out.forEach(function(o){ o.grp = o.grps.join(' + '); if (u.role === 's') delete o.n; });
+  return out;
+}
 function LMS_hash_(s){ var h = 0; for (var i = 0; i < s.length; i++) h = ((h << 5) - h + s.charCodeAt(i)) | 0; return Math.abs(h).toString(36); }
 function LMS_secOf_(u, k){ for (var i = 0; i < u.scope.secs.length; i++) if (u.scope.secs[i].k === k) return u.scope.secs[i]; return null; }
 function LMS_sees_(u, item){
   if (u.role === 'a') return true;
-  return (item.secs || []).some(function(k){ return !!LMS_secOf_(u, k); });
+  return !!LMS_mySec_(u, item);
+}
+/* شعبة المستخدم التي يصله منها العنصر، مباشرةً أو لأنها مع شعبة العنصر في فصل واحد. */
+function LMS_mySec_(u, item){
+  return LMS_expand_(item.secs).map(function(k){ return LMS_secOf_(u, k); }).filter(Boolean)[0] || null;
 }
 /* الإدارة، أو صاحب المقرر في كل شُعب العمل، أو من أنشأه ما دام يدرّس شُعبه. المتدرب أبداً. */
 function LMS_manages_(u, item){
@@ -231,18 +311,22 @@ function LMS_needStaff_(u){ if (u.role === 's') LMS_fail_('هذه الخدمة �
 /* الشُعب المطلوبة عند الإنشاء: كلها من شُعبه، وكلها لمقرر واحد. */
 function LMS_pickSecs_(u, keys){
   if (!Array.isArray(keys) || !keys.length) LMS_fail_('اختر شعبة واحدة على الأقل');
-  var list = keys.map(function(k){ var s = LMS_secOf_(u, String(k)); if (!s) LMS_fail_('إحدى الشعب المختارة ليست من شُعبك', 'forbidden'); return s; });
+  keys = keys.map(String);
+  if (keys.some(function(k){ return !LMS_secOf_(u, k); })) LMS_fail_('إحدى الشعب المختارة ليست من شُعبك', 'forbidden');
+  if (keys.some(function(k){ return LMS_secOf_(u, k).past; })) LMS_fail_('انتهى نصف هذا المقرر — متاح للاطلاع فقط', 'past');
+  var list = LMS_expand_(keys).map(function(k){ return LMS_secOf_(u, k); }).filter(Boolean);
   if (list.some(function(s){ return LMS_code_(s.code) !== LMS_code_(list[0].code); })) LMS_fail_('الشعب المختارة يجب أن تكون لمقرر واحد');
   return list;
 }
 /* متدرّبو الشُعب من السجل نفسه (بلا تكرار). */
 function LMS_roster_(u, secs){
-  var want = {}, seen = {}, out = [];
-  (secs || []).forEach(function(k){ want[k] = 1; });
+  var want = {}, seen = {}, out = [], C = LMS_classes_();
+  LMS_expand_(secs).forEach(function(k){ want[k] = 1; });
   var rows = LMS_registryRowsFor_(u, u.token) || [];
   for (var i = 1; i < rows.length; i++){
-    var r = rows[i]; if (!r || !r[1] || !LMS_active_(r[11])) continue;
-    var k = LMS_sec_(r[4], r[3], r[10]), sid = LMS_sid_(r[1]);
+    var r = rows[i]; if (!r || !r[1]) continue;
+    var k = LMS_sec_(r[4], r[3], r[10]); if (!LMS_active_(r[11]) && C.a[k]) continue;
+    var sid = LMS_sid_(r[1]);
     if (!want[k] || seen[sid]) continue;
     seen[sid] = 1; out.push({sid:sid, name:LMS_name_(r[2]), grp:String(r[3]).trim(), key:String(r[0]), term:String(r[10] || '').trim()});
   }
@@ -277,9 +361,9 @@ function LMS_upload_(u, p){
 }
 function LMS_fileOut_(f){ return {id:f.id, name:f.name, mime:f.mime, size:f.size}; }
 /* يربط الملفات بالعنصر: لا يُربط إلا ملفٌّ رفعه المستخدم نفسه ولم يُستعمل، أو مربوطٌ بهذا العنصر أصلاً. */
-function LMS_bind_(u, ids, kind, ref){
+function LMS_bind_(u, ids, kind, ref, many){
   if (!Array.isArray(ids)) return [];
-  if (ids.length > LMS_LIMITS.files && kind !== 'exam') LMS_fail_('الحد الأعلى ' + LMS_LIMITS.files + ' ملفات');
+  if (ids.length > LMS_LIMITS.files && kind !== 'exam' && !many) LMS_fail_('الحد الأعلى ' + LMS_LIMITS.files + ' ملفات');
   return ids.map(function(x){
     var f = LMS_find_('files', x && x.id || x);
     if (!f) LMS_fail_('أحد الملفات غير موجود — ارفعه من جديد');
@@ -321,8 +405,10 @@ function LMS_scopeInfo_(u, scope){
   var no = {read:false, write:false, mod:false, name:''};
   if (scope === 'all') return {read:true, write:u.role !== 's' || LMS_settings_().studentPost, mod:u.role === 'a', name:'المجتمع'};
   if (scope.indexOf('c:') === 0){
-    var s = LMS_secOf_(u, scope.slice(2)); if (!s) return no;
-    return {read:true, write:true, mod:u.role === 'a' || s.own, name:s.course + ' — ' + s.grp};
+    var mine = LMS_expand_(scope.slice(2).split('~')).map(function(k){ return LMS_secOf_(u, k); }).filter(Boolean), s = mine[0]; if (!s) return no;
+    var ks = LMS_expand_([s.k]), past = LMS_past_(ks);
+    return {read:true, write:!past, past:past, mod:u.role === 'a' || mine.some(function(x){ return x.own; }), key:'c:' + ks.join('~'),
+      name:s.course + ' — شعبة ' + ks.map(function(k){ return k.split('|')[1]; }).join(' + ')};
   }
   if (scope.indexOf('g:') === 0){
     var g = LMS_find_('groups', scope.slice(2)); if (!g) return no;
@@ -331,9 +417,16 @@ function LMS_scopeInfo_(u, scope){
   }
   return no;
 }
+/* منشورات الفصل كلها، ومنها ما كُتب في قروب شعبة قبل دمجها. */
+function LMS_inScope_(scope){
+  if (String(scope).indexOf('c:') !== 0) return function(x){ return x === scope; };
+  var want = {}; LMS_expand_(scope.slice(2).split('~')).forEach(function(k){ want[k] = 1; });
+  return function(x){ return x.indexOf('c:') === 0 && x.slice(2).split('~').some(function(k){ return want[k]; }); };
+}
 function LMS_needScope_(u, scope, what){
   var i = LMS_scopeInfo_(u, scope);
   if (!i.read) LMS_fail_('هذا القروب غير متاح لك', 'forbidden');
+  if (what === 'write' && i.past) LMS_fail_('انتهى نصف هذا المقرر — القروب للاطلاع فقط', 'past');
   if (what && !i[what]) LMS_fail_(what === 'write' ? 'النشر متاح للمدربين والإدارة فقط هنا' : 'ليس لديك صلاحية الإشراف هنا', 'forbidden');
   return i;
 }
@@ -348,13 +441,13 @@ function LMS_counts_(u){
   return [cnt, lk];
 }
 function LMS_feed_(u, p){
-  var info = LMS_needScope_(u, p.scope), before = Number(p.before) || Infinity, c = LMS_counts_(u);
-  var all = LMS_all_('posts').filter(function(x){ return !x.del && x.scope === p.scope; });
+  var info = LMS_needScope_(u, p.scope), before = Number(p.before) || Infinity, c = LMS_counts_(u), here = LMS_inScope_(p.scope);
+  var all = LMS_all_('posts').filter(function(x){ return !x.del && here(x.scope); });
   var pins = before === Infinity ? all.filter(function(x){ return x.pinned; }) : [];
   var rest = all.filter(function(x){ return !x.pinned && x.at < before; }).sort(function(a, b){ return b.at - a.at; });
   var page = rest.slice(0, 20);
   return {posts:pins.sort(function(a, b){ return b.at - a.at; }).concat(page).map(function(x){ return LMS_postOut_(u, x, info.mod, c[0], c[1]); }),
-    more:rest.length > page.length ? page[page.length - 1].at : 0, canPost:info.write, mod:info.mod, name:info.name,
+    more:rest.length > page.length ? page[page.length - 1].at : 0, canPost:info.write, mod:info.mod, name:info.name, past:!!info.past,
     settings:u.role === 'a' ? LMS_settings_() : undefined,
     openReports:u.role === 'a' ? LMS_all_('reports').filter(function(r){ return !r.done; }).length : 0};
 }
@@ -363,12 +456,12 @@ function LMS_postSave_(u, p){
   var body = LMS_txt_(p.body, LMS_LIMITS.body, 'نص المنشور', !hasFiles), x;
   if (p.id){
     x = LMS_find_('posts', p.id);
-    if (!x || x.scope !== p.scope) LMS_fail_('المنشور غير موجود', 'gone');
+    if (!x || !LMS_inScope_(p.scope)(x.scope)) LMS_fail_('المنشور غير موجود', 'gone');
     if (x.by !== u.key) LMS_fail_('تعديل المنشور لصاحبه فقط', 'forbidden');
     x.body = body; x.files = LMS_bind_(u, p.files, 'post', x.id); x.editedAt = Date.now(); LMS_put_('posts', x);
   } else {
     LMS_rate_(u, 'post', 10, 600);
-    x = {id:LMS_id_('p'), scope:p.scope, by:u.key, byName:u.name, role:u.role, body:body, pinned:false, at:Date.now()};
+    x = {id:LMS_id_('p'), scope:info.key || p.scope, by:u.key, byName:u.name, role:u.role, body:body, pinned:false, at:Date.now()};
     x.files = LMS_bind_(u, p.files, 'post', x.id); LMS_add_('posts', x);
   }
   var c = LMS_counts_(u); return {post:LMS_postOut_(u, x, info.mod, c[0], c[1])};
@@ -424,7 +517,10 @@ function LMS_groupsList_(u){
   var last = {}, n = {}, mine = {};
   LMS_all_('posts').forEach(function(x){ if (!x.del) last[x.scope] = Math.max(last[x.scope] || 0, x.at); });
   LMS_all_('members').forEach(function(m){ if (m.del) return; n[m.groupId] = (n[m.groupId] || 0) + 1; if (m.user === u.key) mine[m.groupId] = 1; });
-  var out = u.scope.secs.map(function(s){ return {scope:'c:' + s.k, kind:'course', name:s.course, sub:'شعبة ' + s.grp, last:last['c:' + s.k] || 0, count:u.role === 's' ? null : s.n, joined:true}; });
+  var out = LMS_classList_(u, true).map(function(c){
+    var here = LMS_inScope_('c:' + c.ks.join('~')), t = 0; for (var x in last) if (here(x)) t = Math.max(t, last[x]);
+    return {scope:'c:' + c.ks.join('~'), kind:'course', name:c.course, sub:'شعبة ' + c.grp, ks:c.ks, grps:c.grps, term:c.term, days:c.days, past:c.past, own:c.own, last:t, count:u.role === 's' ? null : c.n, joined:true};
+  });
   LMS_all_('groups').forEach(function(g){
     if (g.del) return;
     var mod = u.role === 'a' || g.by === u.key, inn = !!mine[g.id] || g.by === u.key;
@@ -465,11 +561,12 @@ function LMS_membersList_(u, p){
   if (p.scope === 'all') LMS_fail_('المجتمع يشمل الجميع');
   if (p.scope.indexOf('c:') === 0){
     /* المتدرب يرى أسماء زملائه فقط؛ سجلّه مقصور على صفوفه فنقرأ قائمة الشعبة مباشرة */
-    var rows = LMS_registryAll_(), seen = {}; list = [];
+    var rows = LMS_registryAll_(), seen = {}, want = {}; list = [];
+    LMS_expand_(p.scope.slice(2).split('~')).forEach(function(k){ want[k] = 1; });
     for (var i = 1; i < rows.length; i++){
-      var r = rows[i]; if (!r[1] || !LMS_active_(r[11]) || LMS_sec_(r[4], r[3], r[10]) !== p.scope.slice(2)) continue;
+      var r = rows[i]; if (!r[1] || !want[LMS_sec_(r[4], r[3], r[10])] || (!info.past && !LMS_active_(r[11]))) continue;
       var tn = LMS_name_(r[6]); if (tn && !seen['t' + tn]){ seen['t' + tn] = 1; list.unshift({name:tn, role:'t'}); }
-      var sid = LMS_sid_(r[1]); if (!seen[sid]){ seen[sid] = 1; list.push({name:LMS_name_(r[2]), role:'s', sid:staff ? sid : undefined}); }
+      var sid = LMS_sid_(r[1]); if (!seen[sid]){ seen[sid] = 1; list.push({name:LMS_name_(r[2]), role:'s', sid:staff ? sid : undefined, grp:String(r[3]).trim()}); }
     }
   } else list = LMS_all_('members').filter(function(m){ return m.groupId === p.scope.slice(2) && !m.del; })
       .map(function(m){ return {name:m.name, role:m.role, id:info.mod ? m.id : undefined, sid:staff && m.role === 's' ? m.user.slice(2) : undefined}; });
@@ -481,7 +578,7 @@ function LMS_membersAdd_(u, p){
   if (keys.some(function(k){ return !LMS_secOf_(u, k); })) LMS_fail_('إحدى الشعب ليست من شُعبك', 'forbidden');
   var add = keys.length ? LMS_roster_(u, keys) : [];
   if ((p.sids || []).length){
-    var by = {}; LMS_roster_(u, u.scope.secs.map(function(s){ return s.k; })).forEach(function(s){ by[s.sid] = s; });
+    var by = {}; LMS_roster_(u, u.scope.secs.filter(function(s){ return !s.past; }).map(function(s){ return s.k; })).forEach(function(s){ by[s.sid] = s; });
     p.sids.slice(0, 200).forEach(function(x){ var s = by[LMS_sid_(x)]; if (s) add.push(s); else if (String(x).trim()) miss.push(String(x)); });
   }
   if (add.length > 400) LMS_fail_('العدد كبير — أضف الأعضاء على دفعات');
@@ -509,11 +606,11 @@ function LMS_memberRemove_(u, p){
 }
 
 /* ─────────────────────────── الواجبات ─────────────────────────── */
-function LMS_grps_(item){ return (item.secs || []).map(function(k){ return k.split('|')[1]; }); }
+function LMS_grps_(item){ return LMS_expand_(item.secs).map(function(k){ return k.split('|')[1]; }); }
 function LMS_assignOut_(u, a){
-  return {id:a.id, code:a.code, course:a.course, secs:a.secs, grps:LMS_grps_(a), title:a.title, body:a.body, files:a.files || [], due:a.due, late:a.late, max:a.max, status:a.status, by:a.byName, at:a.at};
+  return {id:a.id, kind:a.kind || 'file', count:a.count || 0, tries:a.tries || 1, showKey:!!a.showKey, past:LMS_past_(a.secs), code:a.code, course:a.course, secs:LMS_expand_(a.secs), grps:LMS_grps_(a), title:a.title, body:a.body, files:a.files || [], due:a.due, late:a.late, max:a.max, status:a.status, by:a.byName, at:a.at};
 }
-function LMS_subOut_(s){ return s && {id:s.id, body:s.body, files:s.files || [], at:s.at, isLate:s.isLate, status:s.status, grade:LMS_HIDE ? null : s.grade, note:LMS_HIDE && s.status === 'graded' ? '' : s.note, gradedAt:s.gradedAt}; }
+function LMS_subOut_(s){ return s && {id:s.id, n:s.n || 1, body:s.body, files:s.files || [], at:s.at, isLate:s.isLate, status:s.status, grade:LMS_HIDE ? null : s.grade, note:LMS_HIDE && s.status === 'graded' ? '' : s.note, gradedAt:s.gradedAt}; }
 function LMS_assignsList_(u){
   var subs = LMS_all_('subs'), out = [], sid = LMS_sid_(u.id), nOf = {};
   u.scope.secs.forEach(function(s){ nOf[s.k] = s.n; });
@@ -525,53 +622,115 @@ function LMS_assignsList_(u){
     if (u.role === 's') o.sub = LMS_subOut_(subs.filter(function(s){ return s.assignId === a.id && s.sid === sid; })[0]) || null;
     else if (man){
       var m = subs.filter(function(s){ return s.assignId === a.id; });
-      o.total = a.secs.reduce(function(t, k){ return t + (nOf[k] || 0); }, 0); o.got = m.length;
+      o.total = LMS_expand_(a.secs).reduce(function(t, k){ return t + (nOf[k] || 0); }, 0); o.got = m.length;
       o.todo = m.filter(function(s){ return s.status === 'submitted'; }).length;
     }
     out.push(o);
   });
-  return {items:out.sort(function(a, b){ return b.at - a.at; }), secs:u.role === 's' ? [] : u.scope.secs};
+  return {items:out.sort(function(a, b){ return b.at - a.at; }), secs:u.role === 's' ? [] : LMS_classList_(u), v:2};
 }
+/* نوعان: file = يكتب المتدرب حله أو يرفعه ملفاً · quiz = أسئلة اختيارات تُصحَّح آلياً. */
+var LMS_QUIZ_TYPES = {mcq:1, multi:1, tf:1};
 function LMS_assignSave_(u, p){
   LMS_needStaff_(u);
   var a = p.id ? LMS_needManage_(u, LMS_find_('assigns', p.id)) : null, now = Date.now();
-  var secs = LMS_pickSecs_(u, p.secs), has = a && LMS_all_('subs').some(function(s){ return s.assignId === a.id; });
-  var o = a || {id:LMS_id_('a'), by:u.key, byName:u.name, at:now};
-  var max = LMS_numIn_(p.max, 1, 1000, 'الدرجة العظمى');
-  if (has && max !== o.max && LMS_all_('subs').some(function(s){ return s.assignId === a.id && s.grade > max; })) LMS_fail_('توجد درجات مرصودة أعلى من الدرجة العظمى الجديدة');
-  if (has && o.secs.some(function(k){ return p.secs.indexOf(k) < 0; })) LMS_fail_('لا يمكن إزالة شعبة بعد وصول تسليمات');
+  var secs = LMS_pickSecs_(u, p.secs), subs = a ? LMS_all_('subs').filter(function(s){ return s.assignId === a.id; }) : [], has = subs.length > 0;
+  var o = a || {id:LMS_id_('a'), by:u.key, byName:u.name, at:now}, was = o.kind || 'file';
+  var kind = p.kind == null ? was : p.kind === 'quiz' ? 'quiz' : 'file', quiz = kind === 'quiz';
+  if (has && kind !== was) LMS_fail_('لا يمكن تغيير نوع الواجب بعد وصول تسليمات');
+  if (has && LMS_expand_(o.secs).some(function(k){ return !secs.some(function(s){ return s.k === k; }); })) LMS_fail_('لا يمكن إزالة شعبة بعد وصول تسليمات');
+  var old = was === 'quiz' && a ? LMS_qs_(a.id) : [], raw = quiz ? p.questions : [], qs = null, max;
+  if (quiz && !raw){ if (was !== 'quiz') LMS_fail_('أضف سؤالاً واحداً على الأقل'); max = o.max; }
+  else if (quiz){
+    qs = raw.map(LMS_qClean_);
+    if (qs.length > LMS_LIMITS.questions) LMS_fail_('الحد الأعلى ' + LMS_LIMITS.questions + ' سؤال');
+    if (qs.some(function(q){ return LMS_QUIZ_TYPES[q.type] !== 1; })) LMS_fail_('أسئلة الواجب اختيارات أو صح وخطأ');
+    if (has && LMS_qMoved_(qs, old, raw)) LMS_fail_('سلّم متدربون هذا الواجب — يمكنك تعديل النص والإجابات والدرجات، لا إضافة أسئلة أو حذفها');
+    if (p.status !== 'draft' && !qs.length) LMS_fail_('أضف سؤالاً واحداً على الأقل قبل النشر');
+    max = LMS_round_(qs.reduce(function(t, q){ return t + q.pts; }, 0));
+  } else {
+    max = LMS_numIn_(p.max, 1, 1000, 'الدرجة العظمى');
+    if (max !== o.max && subs.some(function(s){ return s.grade > max; })) LMS_fail_('توجد درجات مرصودة أعلى من الدرجة العظمى الجديدة');
+  }
   o.title = LMS_txt_(p.title, LMS_LIMITS.title, 'عنوان الواجب', true); o.body = LMS_txt_(p.body, LMS_LIMITS.body, 'التعليمات');
-  o.due = LMS_numIn_(p.due, 1, 1e14, 'موعد التسليم'); o.late = !!p.late; o.max = max;
+  o.due = LMS_numIn_(p.due, 1, 1e14, 'موعد التسليم'); o.late = !!p.late; o.max = max; o.kind = kind;
+  if (quiz){
+    if (p.tries != null) o.tries = Math.floor(LMS_numIn_(p.tries, 1, 10, 'عدد المحاولات'));
+    if (p.showKey != null) o.showKey = !!p.showKey;
+    if (o.showKey && o.late) LMS_fail_('إظهار الإجابات بعد الموعد لا يجتمع مع قبول التسليم المتأخر، فالمتأخر سيرى الحل');
+    if (qs) o.count = qs.length;
+  } else { o.count = 0; o.tries = 1; o.showKey = false; }
   o.status = p.status === 'draft' && !has ? 'draft' : 'published';
   if (!a && o.status === 'published' && o.due < now) LMS_fail_('موعد التسليم في الماضي');
   o.secs = secs.map(function(s){ return s.k; }); o.code = secs[0].code; o.course = secs[0].course;
   o.files = LMS_bind_(u, p.files, 'assign', o.id);
+  if (qs) LMS_bind_(u, qs.map(function(q){ return q.img; }).filter(Boolean), 'assign', o.id, true);
+  if (qs || (!quiz && old.length)) LMS_qStore_(o.id, qs || [], old, raw);
   if (a){ o.editedAt = now; LMS_put_('assigns', o); } else LMS_add_('assigns', o);
+  /* تغيّر مفتاح الإجابة: تُعاد الدرجات الآلية، وما عدّله المدرب بيده يبقى */
+  if (qs && has) subs.forEach(function(s){
+    if (s.status !== 'graded' || s.grade !== LMS_quizScore_(old, s.answers)) return;
+    var g = LMS_quizScore_(LMS_qs_(o.id), s.answers); if (g !== s.grade){ s.grade = g; LMS_put_('subs', s); }
+  });
   return {id:o.id};
+}
+function LMS_quizScore_(qs, ans){ return LMS_round_(qs.reduce(function(t, q){ return t + (LMS_mark_(q, (ans || {})[q.id]) || 0); }, 0)); }
+function LMS_qOut_(q){ return {id:q.id, type:q.type, text:q.text, img:q.img, opts:q.opts || [], ans:q.ans, pts:q.pts}; }
+function LMS_assignGet_(u, p){
+  var a = LMS_needManage_(u, LMS_find_('assigns', p.id));
+  return {item:LMS_assignOut_(u, a), locked:LMS_all_('subs').some(function(s){ return s.assignId === a.id; }), questions:LMS_qs_(a.id).map(LMS_qOut_)};
+}
+/* ورقة الواجب للمتدرب: بلا مفتاح الإجابة إلا بعد الموعد، وبإذن المدرب، ولمن سلّم. */
+function LMS_assignPaper_(u, p){
+  var a = LMS_find_('assigns', p.id), sid = LMS_sid_(u.id);
+  if (u.role !== 's' || !a || a.kind !== 'quiz' || a.status !== 'published' || !LMS_sees_(u, a)) LMS_fail_('الواجب غير متاح لك', 'forbidden');
+  var s = LMS_all_('subs').filter(function(s){ return s.assignId === a.id && s.sid === sid; })[0];
+  var key = !!s && s.status === 'graded' && a.showKey && !a.late && Date.now() > a.due && !LMS_HIDE;
+  return {key:key, answers:(s && s.answers) || {}, questions:LMS_qs_(a.id).map(function(q){
+    var o = LMS_qOut_(q); o.opts = o.opts.map(function(t, i){ return {i:i, t:t}; });
+    if (key) o.got = LMS_mark_(q, (s.answers || {})[q.id]) || 0; else delete o.ans;
+    return o;
+  })};
 }
 function LMS_assignDelete_(u, p){ var a = LMS_needManage_(u, LMS_find_('assigns', p.id)); a.del = true; LMS_put_('assigns', a); }
 function LMS_submit_(u, p){
   var a = LMS_find_('assigns', p.id), now = Date.now(), sid = LMS_sid_(u.id);
   if (u.role !== 's') LMS_fail_('التسليم للمتدربين فقط', 'forbidden');
   if (!a || a.status !== 'published' || !LMS_sees_(u, a)) LMS_fail_('الواجب غير متاح لك', 'forbidden');
-  var s = LMS_all_('subs').filter(function(s){ return s.assignId === a.id && s.sid === sid; })[0];
-  if (s && s.status === 'graded') LMS_fail_('تم تصحيح الواجب — لا يمكن تعديل التسليم');
+  if (LMS_past_(a.secs)) LMS_fail_('انتهى نصف هذا المقرر', 'past');
+  var quiz = a.kind === 'quiz', s = LMS_all_('subs').filter(function(s){ return s.assignId === a.id && s.sid === sid; })[0];
+  if (s && s.status === 'graded' && !quiz) LMS_fail_('تم تصحيح الواجب — لا يمكن تعديل التسليم');
   var returned = s && s.status === 'returned';
   if (now > a.due && !a.late && !returned) LMS_fail_('انتهى موعد التسليم', 'closed');
+  if (quiz && s && !returned && (s.n || 1) >= (a.tries || 1)) LMS_fail_('استنفدت عدد المحاولات المسموحة', 'tries');
   var hasFiles = Array.isArray(p.files) && p.files.length;
   var o = s || {id:LMS_id_('s'), assignId:a.id, sid:sid, name:u.name};
+  if (quiz) return LMS_quizSubmit_(u, a, o, s, p, now, returned);
   o.body = LMS_txt_(p.body, LMS_LIMITS.body, 'نص الحل', !hasFiles); o.files = LMS_bind_(u, p.files, 'sub', o.id);
-  o.grp = (a.secs.map(function(k){ return LMS_secOf_(u, k); }).filter(Boolean)[0] || {}).grp || '';
+  o.grp = (LMS_mySec_(u, a) || {}).grp || '';
   o.at = now; o.isLate = returned ? !!o.isLate : now > a.due; o.status = 'submitted';
   if (s) LMS_put_('subs', o); else LMS_add_('subs', o);
   return {sub:LMS_subOut_(o)};
+}
+/* يُصحَّح فور التسليم، وتُعتمد أعلى محاولة. */
+function LMS_quizSubmit_(u, a, o, s, p, now, returned){
+  var qs = LMS_qs_(a.id), ans = LMS_cleanAnswers_(qs, p.answers), got = LMS_quizScore_(qs, ans);
+  if (!Object.keys(ans).length) LMS_fail_('أجب عن سؤال واحد على الأقل');
+  o.n = (s && s.n || (s ? 1 : 0)) + 1;
+  if (!s || returned || o.grade == null || got >= o.grade){
+    o.answers = ans; o.grade = got; o.at = now; o.isLate = returned ? !!o.isLate : now > a.due;
+  }
+  o.grp = (LMS_mySec_(u, a) || {}).grp || ''; o.status = 'graded'; o.gradedBy = 'آلي'; o.gradedAt = now;
+  if (s) LMS_put_('subs', o); else LMS_add_('subs', o);
+  return {sub:LMS_subOut_(o), last:LMS_HIDE ? null : got};
 }
 function LMS_subsList_(u, p){
   var a = LMS_needManage_(u, LMS_find_('assigns', p.id)), by = {}, rows = [];
   LMS_all_('subs').forEach(function(s){ if (s.assignId === a.id) by[s.sid] = s; });
   LMS_roster_(u, a.secs).forEach(function(r){ rows.push({sid:r.sid, name:r.name, grp:r.grp, key:r.key, term:r.term, sub:LMS_subOut_(by[r.sid]) || null}); delete by[r.sid]; });
   Object.keys(by).forEach(function(k){ rows.push({sid:k, name:by[k].name, grp:by[k].grp, left:true, sub:LMS_subOut_(by[k])}); });   // سلّم ثم نُقل من الشعبة
-  return {item:LMS_assignOut_(u, a), rows:rows};
+  if (a.kind === 'quiz') LMS_all_('subs').forEach(function(s){ if (s.assignId === a.id) rows.forEach(function(r){ if (r.sub && r.sub.id === s.id) r.sub.answers = s.answers || {}; }); });
+  return {item:LMS_assignOut_(u, a), rows:rows, questions:a.kind === 'quiz' ? LMS_qs_(a.id).map(LMS_qOut_) : undefined};
 }
 function LMS_grade_(u, p){
   var s = LMS_find_('subs', p.id); if (!s) LMS_fail_('التسليم غير موجود', 'gone');
@@ -588,7 +747,7 @@ function LMS_grade_(u, p){
 function LMS_qs_(examId){ return LMS_all_('questions').filter(function(q){ return q.examId === examId && !q.del; }).sort(function(a, b){ return a.ord - b.ord; }); }
 function LMS_tries_(examId, sid){ return LMS_all_('attempts').filter(function(t){ return t.examId === examId && (!sid || t.sid === sid); }); }
 function LMS_examOut_(x){
-  return {id:x.id, code:x.code, course:x.course, secs:x.secs, grps:LMS_grps_(x), title:x.title, body:x.body, opens:x.opens, closes:x.closes, mins:x.mins, tries:x.tries,
+  return {id:x.id, past:LMS_past_(x.secs), code:x.code, course:x.course, secs:LMS_expand_(x.secs), grps:LMS_grps_(x), title:x.title, body:x.body, opens:x.opens, closes:x.closes, mins:x.mins, tries:x.tries,
     shuffle:x.shuffle, show:x.show, showKey:x.showKey, released:x.released, max:x.max, count:x.count, status:x.status, by:x.byName, at:x.at};
 }
 function LMS_scoreOpen_(x){ return !LMS_HIDE && (x.show === 'now' || (x.show === 'close' && Date.now() > x.closes) || (x.show === 'hold' && x.released)); }
@@ -639,18 +798,18 @@ function LMS_examsList_(u){
     if (u.role === 's') o.my = LMS_tries_(x.id, sid).map(function(t){ LMS_expire_(x, t); var r = LMS_tryOut_(x, t); if (t.status === 'active') r.endAt = t.endAt; return r; });
     else if (man){
       var ts = LMS_tries_(x.id), who = {}; ts.forEach(function(t){ who[t.sid] = 1; });
-      o.took = Object.keys(who).length; o.total = x.secs.reduce(function(n, k){ return n + (nOf[k] || 0); }, 0);
+      o.took = Object.keys(who).length; o.total = LMS_expand_(x.secs).reduce(function(n, k){ return n + (nOf[k] || 0); }, 0);
       o.todo = ts.filter(function(t){ return t.status === 'done' && t.pending; }).length;
     }
     out.push(o);
   });
-  return {items:out.sort(function(a, b){ return b.at - a.at; }), secs:u.role === 's' ? [] : u.scope.secs};
+  return {items:out.sort(function(a, b){ return b.at - a.at; }), secs:u.role === 's' ? [] : LMS_classList_(u), v:2};
 }
 function LMS_examGet_(u, p){
   LMS_needTrainer_(u);
   var x = LMS_needManage_(u, LMS_find_('exams', p.id));
   return {exam:LMS_examOut_(x), locked:LMS_tries_(x.id).length > 0,
-    questions:LMS_qs_(x.id).map(function(q){ return {id:q.id, type:q.type, text:q.text, img:q.img, opts:q.opts || [], ans:q.ans, pts:q.pts}; })};
+    questions:LMS_qs_(x.id).map(LMS_qOut_)};
 }
 function LMS_qClean_(q, i){
   var L = 'السؤال ' + (i + 1), o = {type:String(q.type), text:LMS_txt_(q.text, 4000, L, true), img:String(q.img || ''), opts:[], ans:null, pts:LMS_numIn_(q.pts, 0.25, 100, 'درجة ' + L)};
@@ -666,6 +825,21 @@ function LMS_qClean_(q, i){
   else if (o.type !== 'essay') LMS_fail_(L + ': نوع غير معروف');
   return o;
 }
+/* هل تغيّرت بنية الأسئلة (عددها أو ترتيبها أو نوعها أو عدد خياراتها)؟ */
+function LMS_qMoved_(qs, old, raw){
+  return qs.length !== old.length || qs.some(function(q, i){ return String(raw[i].id || '') !== old[i].id || q.type !== old[i].type || q.opts.length !== (old[i].opts || []).length; });
+}
+/* يحفظ أسئلة اختبار أو واجب: يعدّل القائم ويضيف الجديد ويحذف ما أُزيل. */
+function LMS_qStore_(ref, qs, old, raw){
+  var byId = {}; old.forEach(function(q){ byId[q.id] = q; });
+  qs.forEach(function(q, i){
+    var prev = byId[String(raw[i].id || '')]; q.examId = ref; q.ord = i + 1;
+    if (prev){ q.id = prev.id; q._row = prev._row; LMS_put_('questions', q); delete byId[prev.id]; }
+    else { q.id = LMS_id_('q'); LMS_add_('questions', q); }
+  });
+  Object.keys(byId).forEach(function(k){ byId[k].del = true; LMS_put_('questions', byId[k]); });
+  delete LMS_MEMO.questions;
+}
 function LMS_examSave_(u, p){
   LMS_needTrainer_(u);
   var x = p.id ? LMS_needManage_(u, LMS_find_('exams', p.id)) : null, now = Date.now(), secs = LMS_pickSecs_(u, p.secs);
@@ -673,10 +847,9 @@ function LMS_examSave_(u, p){
   var qs = (p.questions || []).map(LMS_qClean_);
   if (qs.length > LMS_LIMITS.questions) LMS_fail_('الحد الأعلى ' + LMS_LIMITS.questions + ' سؤال');
   var o = x || {id:LMS_id_('x'), by:u.key, byName:u.name, at:now, released:false};
-  if (used && o.secs.some(function(k){ return p.secs.indexOf(k) < 0; })) LMS_fail_('لا يمكن إزالة شعبة بدأ متدربوها الاختبار');
+  if (used && LMS_expand_(o.secs).some(function(k){ return !secs.some(function(s){ return s.k === k; }); })) LMS_fail_('لا يمكن إزالة شعبة بدأ متدربوها الاختبار');
   /* بعد أول محاولة يُسمح بتصحيح المفتاح والدرجات والصياغة — لا بتغيير بنية الأسئلة. */
-  if (used && (qs.length !== old.length || qs.some(function(q, i){ return String(p.questions[i].id || '') !== old[i].id || q.type !== old[i].type || q.opts.length !== (old[i].opts || []).length; })))
-    LMS_fail_('بدأ متدربون هذا الاختبار — يمكنك تعديل النص والإجابات والدرجات، لا إضافة أسئلة أو حذفها');
+  if (used && LMS_qMoved_(qs, old, p.questions)) LMS_fail_('بدأ متدربون هذا الاختبار — يمكنك تعديل النص والإجابات والدرجات، لا إضافة أسئلة أو حذفها');
   o.title = LMS_txt_(p.title, LMS_LIMITS.title, 'عنوان الاختبار', true); o.body = LMS_txt_(p.body, 4000, 'التعليمات');
   o.opens = LMS_numIn_(p.opens, 1, 1e14, 'وقت البداية'); o.closes = LMS_numIn_(p.closes, 1, 1e14, 'وقت النهاية');
   if (o.closes <= o.opens) LMS_fail_('وقت النهاية يجب أن يكون بعد البداية');
@@ -688,15 +861,8 @@ function LMS_examSave_(u, p){
   o.secs = secs.map(function(s){ return s.k; }); o.code = secs[0].code; o.course = secs[0].course;
   o.count = qs.length; o.max = LMS_round_(qs.reduce(function(t, q){ return t + q.pts; }, 0));
   LMS_bind_(u, qs.map(function(q){ return q.img; }).filter(Boolean), 'exam', o.id);
-  var byId = {}; old.forEach(function(q){ byId[q.id] = q; });
-  qs.forEach(function(q, i){
-    var prev = byId[String(p.questions[i].id || '')]; q.examId = o.id; q.ord = i + 1;
-    if (prev){ q.id = prev.id; q._row = prev._row; LMS_put_('questions', q); delete byId[prev.id]; }
-    else { q.id = LMS_id_('q'); LMS_add_('questions', q); }
-  });
-  Object.keys(byId).forEach(function(k){ byId[k].del = true; LMS_put_('questions', byId[k]); });
+  LMS_qStore_(o.id, qs, old, p.questions);
   if (x){ o.editedAt = now; LMS_put_('exams', o); } else LMS_add_('exams', o);
-  delete LMS_MEMO.questions;
   if (used){                                                  // المفتاح تغيّر؟ تُعاد كل النتائج آلياً
     var nq = LMS_qs_(o.id), pt = {}; nq.forEach(function(q){ pt[q.id] = q.pts; });
     tries.forEach(function(t){
@@ -735,11 +901,12 @@ function LMS_examStart_(u, p){
   var mine = LMS_tries_(x.id, sid).map(function(t){ return LMS_expire_(x, t, qs); });
   var t = mine.filter(function(t){ return t.status === 'active'; })[0];
   if (!t){
+    if (LMS_past_(x.secs)) LMS_fail_('انتهى نصف هذا المقرر', 'past');
     if (now < x.opens) LMS_fail_('لم يبدأ وقت الاختبار بعد', 'early');
     if (now >= x.closes) LMS_fail_('انتهى وقت الاختبار', 'closed');
     if (mine.length >= x.tries) LMS_fail_('استنفدت عدد المحاولات المسموحة', 'tries');
     t = LMS_add_('attempts', {id:LMS_id_('t'), examId:x.id, sid:sid, name:u.name, startAt:now, endAt:Math.min(now + x.mins * 60000, x.closes),
-      grp:(x.secs.map(function(k){ return LMS_secOf_(u, k); }).filter(Boolean)[0] || {}).grp || '', status:'active', answers:{}, manual:{}, leaves:0});
+      grp:(LMS_mySec_(u, x) || {}).grp || '', status:'active', answers:{}, manual:{}, leaves:0});
   }
   return {attempt:{id:t.id, endAt:t.endAt, startAt:t.startAt, answers:t.answers || {}}, exam:{id:x.id, title:x.title, course:x.course, body:x.body, max:x.max, mins:x.mins}, questions:LMS_paper_(x, t, qs)};
 }
@@ -811,16 +978,38 @@ function LMS_attemptGrade_(u, p){
   return {score:t.score, pending:t.pending};
 }
 
+/* ─────────────────────────── سجل الدرجات ───────────────────────────
+   متدربو الفصل في الصفوف، وواجباته واختباراته في الأعمدة. */
+function LMS_book_(u, p){
+  LMS_needStaff_(u);
+  var info = LMS_needScope_(u, p.scope); if (!info.key) LMS_fail_('سجل الدرجات للمقررات فقط');
+  var keys = info.key.slice(2).split('~'), hit = function(x){ return !x.del && x.status === 'published' && LMS_manages_(u, x) && x.secs.some(function(k){ return keys.indexOf(k) >= 0; }); };
+  var now = Date.now(), items = [], cells = {}, put = function(sid, id, c){ (cells[sid] = cells[sid] || {})[id] = c; };
+  LMS_all_('assigns').filter(hit).forEach(function(a){ items.push({id:a.id, t:'a', title:a.title, max:a.max, at:a.due, closed:now > a.due}); });
+  LMS_all_('exams').filter(hit).forEach(function(x){ items.push({id:x.id, t:'x', title:x.title, max:x.max, at:x.closes, closed:now > x.closes}); });
+  var known = {}; items.forEach(function(i){ known[i.id] = i; });
+  LMS_all_('subs').forEach(function(s){ if (known[s.assignId]) put(s.sid, s.assignId, s.status === 'graded' ? {g:s.grade} : {st:s.status}); });
+  LMS_all_('attempts').forEach(function(t){
+    if (!known[t.examId]) return;
+    var c = (cells[t.sid] || {})[t.examId], done = t.status === 'done' && !t.pending;
+    if (done){ if (!c || c.g == null || t.score > c.g) put(t.sid, t.examId, {g:t.score}); }
+    else if (!c || c.g == null) put(t.sid, t.examId, {st:t.status === 'done' ? 'submitted' : 'active'});
+  });
+  return {name:info.name, items:items.sort(function(a, b){ return a.at - b.at; }),
+    rows:LMS_roster_(u, keys).map(function(r){ return {sid:r.sid, name:r.name, grp:r.grp, c:cells[r.sid] || {}}; })};
+}
+
 /* ─────────────────────────── ملخّص الرئيسية ─────────────────────────── */
 function LMS_home_(u){
   var now = Date.now(), out = {assigns:[], exams:[], todo:0};
   if (u.role === 's'){
     LMS_assignsList_(u).items.forEach(function(a){
+      if (a.past) return;
       if ((a.sub && a.sub.status === 'returned') || (!a.sub && (a.due > now || a.late))) out.assigns.push({id:a.id, title:a.title, course:a.course, due:a.due, back:!!a.sub});
     });
     LMS_examsList_(u).items.forEach(function(x){
       var act = x.my.some(function(t){ return t.status === 'active'; });
-      if (act || (x.closes > now && x.my.length < x.tries)) out.exams.push({id:x.id, title:x.title, course:x.course, opens:x.opens, closes:x.closes, active:act});
+      if (!x.past && (act || (x.closes > now && x.my.length < x.tries))) out.exams.push({id:x.id, title:x.title, course:x.course, opens:x.opens, closes:x.closes, active:act});
     });
     out.assigns.sort(function(a, b){ return a.due - b.due; }); out.exams.sort(function(a, b){ return a.opens - b.opens; });
   } else {

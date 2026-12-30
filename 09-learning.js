@@ -6,7 +6,7 @@
  * ============================================================================ */
 (function(){
 'use strict';
-const S={skew:0, setup:false, home:null, tab:'all', scope:'all', feeds:{}, groups:null, canCreate:false, open:{}, drafts:{}, up:{}, assigns:null, exams:null, secs:[], at:{}, err:{}, q:'', ed:null, ex:null};
+const S={skew:0, setup:false, home:null, tab:'all', scope:'all', feeds:{}, groups:null, canCreate:false, open:{}, drafts:{}, up:{}, assigns:null, exams:null, secs:[], at:{}, err:{}, q:'', ed:null, ex:null, v:0, hub:'feed', fc:'', book:{}, qz:null};
 const MAX_FILE=8*1024*1024, ACCEPT='.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.csv,.zip,.rar,.png,.jpg,.jpeg,.gif,.webp,.mp3,.m4a,.mp4,.dwg,.dxf,.ino,.py,.c,.cpp,.java';
 const ROLE={s:'متدرب',t:'مدرب',a:'إدارة'};
 const $=id=>document.getElementById(id);
@@ -89,6 +89,7 @@ const fld=(l,inner,hint)=>`<div class="mform-group"><label>${l}</label>${inner}$
 const tgl=(id,l,on)=>`<label class="lx-tgl"><input type="checkbox" id="${id}" ${on?'checked':''}><span>${l}</span></label>`;
 /* إعادة رسم جزء الصفحة إن كانت ما زالت معروضة */
 function paint(pg){
+  if(S.hub===pg&&S.scope.startsWith('c:'))paint('community');      // القائمة نفسها معروضة داخل صفحة المقرر
   const h=$('lx-'+pg); if(!h)return;
   const a=document.activeElement, keep=a&&h.contains(a)&&a.id?{id:a.id,s:a.selectionStart,e:a.selectionEnd}:null;
   h.innerHTML=VIEW[pg]();
@@ -100,18 +101,24 @@ function page(pg){
   return `<div id="lx-${pg}" class="lx">${VIEW[pg]()}</div>`;
 }
 async function load(pg,force){
+  if(pg==='community'&&S.scope.startsWith('c:')&&S.hub!=='feed'){ if(S.hub!=='book')return load(S.hub,force); return loadBook(force); }
   const k=pg==='community'?(S.tab==='groups'&&!S.scope?'groups':'feed:'+S.scope):pg;
   if(!force&&Date.now()-(S.at[k]||0)<20000)return;
   S.at[k]=Date.now();
   try{
-    if(k==='groups'){ const r=await call('lmsGroups'); S.groups=r.groups; S.canCreate=r.canCreate; }
+    if(k==='groups'){ const r=await call('lmsGroups'); S.groups=r.groups; S.canCreate=r.canCreate; if(r.groups.some(g=>g.grps))S.v=2; }
     else if(pg==='community'){ const sc=S.scope; S.feeds[sc]=await call('lmsFeed',{scope:sc}); }
-    else { const r=await call(pg==='exams'?'lmsExams':'lmsAssigns'); S[pg]=r.items; if(!isS())S.secs=r.secs; }
+    else { const r=await call(pg==='exams'?'lmsExams':'lmsAssigns'); S[pg]=r.items; S.v=r.v||1; if(!isS())S.secs=r.secs; }
     delete S.err[k];
   }catch(e){ S.err[k]=e; S.at[k]=0; }
   paint(pg);
 }
 const reload=pg=>load(pg,true);
+async function loadBook(force){
+  const sc=S.scope, k='book:'+sc; if(!force&&Date.now()-(S.at[k]||0)<20000)return; S.at[k]=Date.now();
+  try{ S.book[sc]=await call('lmsBook',{scope:sc}); delete S.err[k]; }catch(e){ S.err[k]=e; S.at[k]=0; }
+  if(S.scope===sc&&S.hub==='book')paint('community');
+}
 
 /* ═════════ الملفات ═════════ */
 const kb=b=>b<1048576?Math.max(1,Math.round(b/1024))+' ك.ب':(b/1048576).toFixed(1)+' م.ب';
@@ -172,37 +179,77 @@ function viewCommunity(){
   const tabs=`<div class="lx-tabs" role="tablist"><button role="tab" aria-selected="${S.tab==='all'}" class="${S.tab==='all'?'on':''}" onclick="lx.tab('all')">🌍 المجتمع العام</button><button role="tab" aria-selected="${S.tab==='groups'}" class="${S.tab==='groups'?'on':''}" onclick="lx.tab('groups')">👥 القروبات</button></div>`;
   const head=`<div class="banner"><div><div class="btitle">💬 المجتمع والقروبات</div><div class="bsub">تواصل واسأل وشارك مع زملائك ومدربيك</div></div></div>${tabs}`;
   if(S.tab==='groups'&&!S.scope)return head+viewGroups();
-  return head+viewFeed();
+  return (S.scope==='all'?head:'')+viewFeed();     // داخل القروب: صفحته وحدها وزر الرجوع
+}
+/* النصف: من الخادم، أو من مفتاح الشعبة إن كان الخادم أقدم */
+function secTerm(x){
+  if(x.term!=null)return x.term; const k=(x.scope||'').slice(2).split('~')[0].split('|')[2]||'';
+  const all=[].concat(typeof students!=='undefined'&&students||[],typeof courses!=='undefined'&&courses||[],typeof allCourses!=='undefined'&&allCourses||[]);
+  const h=all.find(y=>termKeyOf(y.half)===k); return h?h.half:k;
 }
 function viewGroups(){
   if(S.err.groups)return errBox(S.err.groups,"lx.reload('community')");
   if(!S.groups)return loading();
   const g=S.groups, card=x=>`<div class="lx-card lx-grp" ${x.joined||x.mod?`role="button" tabindex="0" onclick="lx.openScope('${jsq(x.scope)}')" onkeydown="if(event.key==='Enter')this.click()"`:''}>
       <span class="lx-gico">${x.kind==='course'?'📚':'👥'}</span>
-      <div class="lx-grow"><b data-notx>${esc(x.name)}</b><div class="lx-sub" data-notx>${esc(x.sub||'')}</div>
-        <div class="lx-meta">${x.count!=null?chip(`${x.count} ${x.kind==='course'?'متدرب':'عضو'}`):''}${x.kind==='group'?chip(x.join==='open'?'🔓 مفتوح':'🔒 بدعوة'):''}${x.last?`<span>آخر نشاط ${ago(x.last)}</span>`:''}</div></div>
+      <div class="lx-grow"><b data-notx>${esc(x.name)}</b><div class="lx-sub" data-notx>${esc(x.sub||'')}${x.days&&x.days.length?` · ${x.days.map(esc).join('، ')}`:''}</div>
+        <div class="lx-meta">${x.count!=null?chip(`${x.count} ${x.kind==='course'?'متدرب':'عضو'}`):''}${x.grps&&x.grps.length>1?chip(`🔗 ${x.grps.length} شعب معاً`,'b'):''}${x.kind==='group'?chip(x.join==='open'?'🔓 مفتوح':'🔒 بدعوة'):''}${x.last?`<span>آخر نشاط ${ago(x.last)}</span>`:''}</div></div>
       ${x.joined||x.mod?'<span class="lx-arr">‹</span>':`<button class="btn btn-b btn-sm" onclick="event.stopPropagation();lx.join('${jsq(x.id)}',this)">انضمام</button>`}</div>`;
   const c=g.filter(x=>x.kind==='course'), o=g.filter(x=>x.kind==='group');
-  return `${user.role==='a'?'':`<div class="stitle">📚 قروبات مقرراتي</div>${c.length?`<div class="lx-grid">${c.map(card).join('')}</div>`:empty('📭','لا توجد لديك مقررات حالية')}`}
+  /* النصف الجاري أولاً وتحته مقرراته، ثم الأنصاف المنتهية مطوية للاطلاع */
+  const halves=l=>{ const m=new Map(); l.forEach(x=>{ const t=secTerm(x); m.has(t)?m.get(t).push(x):m.set(t,[x]); });
+    return [...m].sort((a,b)=>termSortKey(b[0]).localeCompare(termSortKey(a[0]))).map(([t,x])=>[t,x.sort((a,b)=>a.name.localeCompare(b.name,'ar')||String(a.sub).localeCompare(String(b.sub),'ar',{numeric:true}))]); };
+  const cur=halves(c.filter(x=>!x.past)), old=halves(c.filter(x=>x.past)), adm=user.role==='a';
+  const live=cur.map(([t,x])=>`<div class="stitle">📚 ${t?esc(fmtTerm(t)):'مقررات بلا نصف محدد'} <span class="lx-chip g">${x.length} مقرر</span></div><div class="lx-grid">${x.map(card).join('')}</div>`).join('');
+  const past=old.length?`<details class="lx-det"><summary>🗂️ الأنصاف السابقة (${old.reduce((n,x)=>n+x[1].length,0)})</summary>${old.map(([t,x])=>`<div class="stitle" style="margin-top:12px">${esc(fmtTerm(t))}</div><div class="lx-grid">${x.map(card).join('')}</div>`).join('')}</details>`:'';
+  const find=c.length>8?`<input type="search" class="lp-in" style="margin-bottom:12px" aria-label="بحث في المقررات" placeholder="ابحث عن مقرر أو شعبة" oninput="lx.grpFilter(this)">`:'';
+  const course=find+(live||(adm?'':empty('📭','لا توجد لديك مقررات حالية')))+past;
+  return `<div class="lx-gwrap">${adm?'':course}
     <div class="lx-row" style="margin-top:22px"><div class="stitle lx-grow" style="margin:0">👥 قروبات أخرى</div>${S.canCreate?`<button class="btn btn-b btn-sm" onclick="lx.groupForm()">＋ قروب جديد</button>`:''}</div>
     ${o.length?`<div class="lx-grid" style="margin-top:12px">${o.map(card).join('')}</div>`:empty('👥','لا توجد قروبات بعد')}
-    ${user.role==='a'&&c.length?`<details class="lx-det"><summary>📚 قروبات المقررات (${c.length})</summary><div class="lx-grid" style="margin-top:12px">${c.map(card).join('')}</div></details>`:''}`;
+    ${adm&&c.length?`<details class="lx-det"><summary>📚 قروبات المقررات (${c.length})</summary><div style="margin-top:12px">${course}</div></details>`:''}</div>`;
 }
 function viewFeed(){
   const sc=S.scope, f=S.feeds[sc], e=S.err['feed:'+sc], g=(S.groups||[]).find(x=>x.scope===sc);
   let h='';
-  if(sc!=='all')h+=`<div class="lx-row lx-ghead"><button class="btn btn-out btn-sm" onclick="lx.openScope('')">→ القروبات</button><b class="lx-grow" data-notx>${esc((f&&f.name)||(g&&g.name)||'')}</b>
+  const hub=sc.startsWith('c:');
+  if(sc!=='all')h+=`<div class="lx-row lx-ghead"><button class="btn btn-out btn-sm" onclick="lx.openScope('')">→ القروبات</button><b class="lx-grow" data-notx>${esc((f&&f.name)||(g&&g.name+(g.sub?' — '+g.sub:''))||'')}</b>
     <button class="btn btn-out btn-sm" onclick="lx.members()">👥 الأعضاء</button>${g&&g.mod?`<button class="btn btn-out btn-sm" onclick="lx.groupForm('${jsq(g.id)}')">⚙️ إدارة</button>`:''}
     ${g&&g.kind==='group'&&g.joined&&!g.mod?`<button class="btn btn-out btn-sm" onclick="lx.leave('${jsq(g.id)}')">مغادرة</button>`:''}</div>`;
+  if(hub){
+    const T=[['feed','💬 النقاش'],['assigns','📤 الواجبات'],['exams','🧪 الاختبارات']]; if(!isS()&&S.v>1)T.push(['book','📊 الدرجات']);
+    h+=`<div class="lx-tabs lx-hub" role="tablist">${T.map(([k,t])=>`<button role="tab" aria-selected="${S.hub===k}" class="${S.hub===k?'on':''}" onclick="lx.hub('${k}')">${t}</button>`).join('')}</div>`;
+    if(g&&g.past)h+='<div class="alert ab"><span class="aicon">🗂️</span>انتهى نصف هذا المقرر، والمحتوى متاح للاطلاع فقط.</div>';
+    if(S.hub==='book')return h+viewBook();
+    if(S.hub!=='feed'){
+      const ks=hubKeys(), as=S.hub==='assigns', add=as?!isS():isT();
+      if(S.err[S.hub])return h+errBox(S.err[S.hub],`lx.reload('${S.hub}')`); if(!S[S.hub])return h+loading();
+      const l=S[S.hub].filter(x=>x.secs.some(k=>ks.includes(k)));
+      return h+(add&&!(g&&g.past)?`<div class="btn-row" style="margin-bottom:12px"><button class="btn btn-b" onclick="lx.${as?'aForm':'xForm'}('',null,true)">＋ ${as?'واجب':'اختبار'} جديد</button></div>`:'')+(l.length?(as?aList(l):xList(l)):empty('📭',as?'لا توجد واجبات في هذا المقرر':'لا توجد اختبارات في هذا المقرر'));
+    }
+  }
   if(e)return h+errBox(e,"lx.reload('community')");
   if(!f)return h+loading();
   if(sc==='all'&&user.role==='a')h+=`<div class="lx-row lx-admin">${tgl('lxStuPost','السماح للمتدربين بالنشر في المجتمع العام',f.settings&&f.settings.studentPost).replace('<input','<input onchange="lx.setPost(this)"')}<span class="lx-grow"></span><button class="btn btn-out btn-sm" onclick="lx.reports()">🚩 البلاغات${f.openReports?` (${f.openReports})`:''}</button></div>`;
   h+=f.canPost?`<div class="lx-card lx-comp">${ava(user.name,user.role)}<div class="lx-grow"><textarea id="lxPost" class="lp-in" rows="2" maxlength="8000" aria-label="منشور جديد" placeholder="${sc==='all'?'شارك فكرة أو سؤالاً مع المجتمع…':'اكتب لأعضاء القروب…'}" oninput="lx.draft(this.value)">${esc(S.drafts[sc]||'')}</textarea>
       <div class="lx-row">${upBox('post')}<span class="lx-grow"></span><button class="btn btn-b" onclick="lx.post(this)">نشر</button></div></div></div>`
-    :`<div class="alert ab"><span class="aicon">ℹ️</span>النشر هنا للمدربين والإدارة، وتقدر تتابع المنشورات.</div>`;
+    :f.past?'':`<div class="alert ab"><span class="aicon">ℹ️</span>النشر هنا للمدربين والإدارة، وتقدر تتابع المنشورات.</div>`;
   h+=f.posts.length?f.posts.map(p=>postCard(p,f)).join(''):empty('💬','لا توجد منشورات بعد — ابدأ أول نقاش');
   if(f.more)h+=`<div style="text-align:center"><button class="btn btn-out" onclick="lx.more(this)">عرض منشورات أقدم</button></div>`;
   return h;
+}
+const hubKeys=()=>S.scope.slice(2).split('~');
+/* سجل الدرجات: متدربو الفصل في الصفوف، والواجبات والاختبارات في الأعمدة */
+const STX={submitted:['بانتظار التصحيح','y'],returned:['أُعيد للتعديل','y'],active:['يؤديه الآن','b']};
+function viewBook(){
+  const b=S.book[S.scope], e=S.err['book:'+S.scope]; if(e)return errBox(e,"lx.reload('community')"); if(!b)return loading();
+  if(!b.items.length)return empty('📊','تظهر الدرجات هنا بعد نشر أول واجب أو اختبار');
+  const n=b.rows.reduce((t,r)=>t+b.items.filter(i=>(r.c[i.id]||{}).st==='submitted').length,0);
+  const row=r=>{ let got=0,of=0; const t=b.items.map(i=>{ const c=r.c[i.id]; if(c&&c.g!=null){got+=c.g;of+=i.max;return `<td><b>${c.g}</b></td>`;} return `<td>${c?chip(...(STX[c.st]||[c.st])):i.closed?chip('لم يسلّم','r'):'<span class="lx-sub">—</span>'}</td>`; }).join('');
+    return `<tr><td data-notx><b>${esc(r.name)}</b><div class="lx-sub">${esc(r.sid)} · شعبة ${esc(r.grp)}</div></td>${t}<td>${of?chip(`${Math.round(got/of*100)}%`,got/of>=.6?'g':'r'):'—'}</td></tr>`; };
+  return `<div class="lx-meta" style="margin-bottom:10px">${chip(`${b.rows.length} متدرب`,'b')}${n?chip(`${n} بانتظار التصحيح`,'y'):chip('لا شيء بانتظار التصحيح','g')}</div>
+    <div class="gtable lx-book"><table><thead><tr><th>المتدرب</th>${b.items.map(i=>`<th><button type="button" onclick="lx.bookOpen('${jsq(i.id)}','${i.t}',this)" title="فتح التسليمات">${i.t==='a'?'📤':'🧪'} <span data-notx>${esc(i.title)}</span><i>من ${i.max}</i></button></th>`).join('')}<th>المعدل</th></tr></thead><tbody>${b.rows.map(row).join('')}</tbody></table></div>
+    <div class="lx-hint">المعدل من الأعمال المصحّحة فقط. اضغط عنوان العمود لفتح تسليماته.</div>`;
 }
 function postCard(p,f){
   const id=jsq(p.id), cs=S.open[p.id];
@@ -219,7 +266,10 @@ function postCard(p,f){
 const curPost=id=>{ const f=S.feeds[S.scope]; return f&&f.posts.find(p=>p.id===id); };
 const C={
   tab(t){ S.tab=t; S.scope=t==='all'?'all':''; paint('community'); load('community'); },
-  openScope(s){ S.tab=s==='all'?'all':'groups'; S.scope=s; S.up.post=[]; paint('community'); load('community'); window.scrollTo(0,0); },
+  hub(k){ S.hub=k; paint('community'); load('community',true); },
+  bookOpen(id,t,b){ return t==='a'?A.aSubs(id,b):X.xResults(id,b); },
+  grpFilter(i){ const q=i.value.trim(), w=i.closest('.lx-gwrap'); w.querySelectorAll('.lx-det').forEach(d=>{ if(q)d.open=true; }); w.querySelectorAll('.lx-grp').forEach(c=>{ c.style.display=!q||c.textContent.includes(q)?'':'none'; }); },
+  openScope(s){ S.tab=s==='all'?'all':'groups'; S.scope=s; S.hub='feed'; S.up.post=[]; paint('community'); load('community'); window.scrollTo(0,0); },
   draft(v){ S.drafts[S.scope]=v; const h=$('lx-community'); if(h)h.dataset.dirty=v?'1':''; },
   post(b){ return run(b,async()=>{
     const sc=S.scope, body=(S.drafts[sc]||'').trim(), files=upIds('post');
@@ -266,7 +316,7 @@ const C={
     const ov=modal('＋ إضافة أعضاء',`<div class="lx-hint">اختر شُعباً كاملة، أو اكتب أرقاماً أكاديمية، أو الاثنين معاً.</div>${secPick(secs,[])}${fld('أرقام أكاديمية',`<textarea id="lxMs" rows="3" dir="ltr" placeholder="رقم في كل سطر"></textarea>`)}`,`<button class="btn btn-b" data-s>إضافة</button>`);
     ov.querySelector('[data-s]').onclick=e=>run(e.target,async()=>{ const r=await call('lmsMembersAdd',{id,secs:secVals(ov),sids:$('lxMs').value.split(/[\s,،]+/).filter(Boolean)}); ov.remove(); showToast(`أُضيف ${r.added} عضو`+(r.missing.length?` · أرقام غير موجودة: ${r.missing.slice(0,5).join('، ')}`:''),r.missing.length?'w':'s'); S.at.groups=0; }); }); },
   members(){ run(null,async()=>{ const sc=S.scope, r=await call('lmsMembers',{scope:sc}), g=(S.groups||[]).find(x=>x.scope===sc);
-    const ov=modal(`👥 الأعضاء (${r.members.length})`,r.members.map(m=>`<div class="lx-row lx-mem">${ava(m.name,m.role)}<div class="lx-grow"><b data-notx>${esc(m.name)}</b> ${m.role!=='s'?chip(ROLE[m.role],'b'):''}${m.sid?`<div class="lx-sub">${esc(m.sid)}</div>`:''}</div>${m.id&&m.role==='s'?`<button class="btn btn-out btn-sm" data-x="${esc(m.id)}">إزالة</button>`:''}</div>`).join('')||empty('👥','لا يوجد أعضاء'),g&&g.mod&&g.kind==='group'?`<button class="btn btn-b" data-a>＋ إضافة أعضاء</button>`:'');
+    const ov=modal(`👥 الأعضاء (${r.members.length})`,r.members.map(m=>`<div class="lx-row lx-mem">${ava(m.name,m.role)}<div class="lx-grow"><b data-notx>${esc(m.name)}</b> ${m.role!=='s'?chip(ROLE[m.role],'b'):''}${m.sid||m.grp?`<div class="lx-sub">${[m.sid,m.grp&&'شعبة '+m.grp].filter(Boolean).map(esc).join(' · ')}</div>`:''}</div>${m.id&&m.role==='s'?`<button class="btn btn-out btn-sm" data-x="${esc(m.id)}">إزالة</button>`:''}</div>`).join('')||empty('👥','لا يوجد أعضاء'),g&&g.mod&&g.kind==='group'?`<button class="btn btn-b" data-a>＋ إضافة أعضاء</button>`:'');
     ov.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>run(b,async()=>{ await call('lmsMemberRemove',{id:b.dataset.x}); b.closest('.lx-mem').remove(); }));
     const a=ov.querySelector('[data-a]'); if(a)a.onclick=()=>{ov.remove();C.addMembers(g.id);}; }); }
 };
@@ -276,7 +326,7 @@ async function getSecs(){ if(!S.secs.length)S.secs=(await call('lmsAssigns')).se
 function secPick(secs,sel){
   if(!secs.length)return `<div class="alert aw"><span class="aicon">⚠️</span>لا توجد لديك شُعب حالية</div>`;
   const by={}; secs.forEach(s=>{ (by[s.course]=by[s.course]||[]).push(s); });
-  return `<div class="mform-group"><label>المقرر والشعب</label>${secs.length>12?`<input type="search" placeholder="ابحث عن مقرر أو شعبة" oninput="lx.secFilter(this)" style="margin-bottom:8px">`:''}<div class="lx-secs">${Object.keys(by).sort((a,b)=>a.localeCompare(b,'ar')).map(c=>`<div class="lx-sec"><b data-notx>${esc(c)}</b><div class="lx-row">${by[c].map(s=>`<label class="lx-tgl"><input type="checkbox" name="lxsec" value="${escAttr(s.k)}" ${sel.includes(s.k)?'checked':''}><span>شعبة ${esc(s.grp)} <i>(${s.n})</i></span></label>`).join('')}</div></div>`).join('')}</div></div>`;
+  return `<div class="mform-group"><label>المقرر والشعب</label>${secs.length>12?`<input type="search" placeholder="ابحث عن مقرر أو شعبة" oninput="lx.secFilter(this)" style="margin-bottom:8px">`:''}<div class="lx-secs">${Object.keys(by).sort((a,b)=>a.localeCompare(b,'ar')).map(c=>`<div class="lx-sec"><b data-notx>${esc(c)}</b><div class="lx-row">${by[c].map(s=>`<label class="lx-tgl"><input type="checkbox" name="lxsec" value="${escAttr(s.k)}" ${(s.ks||[s.k]).some(k=>sel.includes(k))?'checked':''}><span>شعبة ${esc(s.grp)} <i>(${s.n}${s.grps&&s.grps.length>1?' · معاً':''})</i></span></label>`).join('')}</div></div>`).join('')}</div></div>`;
 }
 const secVals=ov=>[...ov.querySelectorAll('input[name=lxsec]:checked')].map(x=>x.value);
 const secFilter=i=>{ const q=i.value.trim(); i.parentNode.querySelectorAll('.lx-sec').forEach(d=>{ d.style.display=!q||d.textContent.includes(q)?'':'none'; }); };
@@ -290,24 +340,34 @@ function viewAssigns(){
   if(S.err.assigns)return h+errBox(S.err.assigns,"lx.reload('assigns')");
   const l=S.assigns; if(!l)return h+loading();
   if(!l.length)return h+empty('📭',isS()?'لا توجد واجبات حالياً':'لم تنشئ أي واجب بعد');
-  if(!isS())return h+l.map(aCardT).join('');
-  const st=a=>a.sub?(a.sub.status==='returned'?0:2):(a.due>now()||a.late?0:1), T=['📝 مطلوب منك','⌛ فات موعدها','✅ سلّمتها'];
-  return h+[0,1,2].map(k=>{ const x=l.filter(a=>st(a)===k); if(k===0)x.sort((a,b)=>a.due-b.due); return x.length?`<div class="stitle">${T[k]} (${x.length})</div>${x.map(aCardS).join('')}`:''; }).join('');
+  return h+courseFilter('assigns',l)+aList(byCourse(l));
 }
+const byCourse=l=>S.fc&&l.some(x=>x.course===S.fc)?l.filter(x=>x.course===S.fc):l;
+function courseFilter(pg,l){ const c=[...new Set(l.map(x=>x.course))]; return c.length<2?'':`<div class="lx-fil"><select class="lp-in" aria-label="المقرر" onchange="lx.setCourse('${pg}',this.value)"><option value="">كل المقررات</option>${c.sort((a,b)=>a.localeCompare(b,'ar')).map(x=>`<option ${x===S.fc?'selected':''}>${esc(x)}</option>`).join('')}</select></div>`; }
+/* أعمال الأنصاف المنتهية مطوية تحت الحالية */
+function split(l,f){ const old=S.scope.startsWith('c:')&&$('lx-community')?[]:l.filter(x=>x.past), cur=l.filter(x=>!old.includes(x)); return (cur.length?f(cur):empty('📭','لا شيء في النصف الحالي'))+(old.length?`<details class="lx-det"><summary>🗂️ الأنصاف السابقة (${old.length})</summary>${f(old)}</details>`:''); }
+const aList=l=>split(l,aCards);
+function aCards(l){
+  if(!isS())return l.map(aCardT).join('');
+  const st=a=>a.sub?(a.sub.status==='returned'&&!a.past?0:2):(!a.past&&(a.due>now()||a.late)?0:1), T=['📝 مطلوب منك','⌛ فات موعدها','✅ سلّمتها'];
+  return [0,1,2].map(k=>{ const x=l.filter(a=>st(a)===k); if(k===0)x.sort((a,b)=>a.due-b.due); return x.length?`<div class="stitle">${T[k]} (${x.length})</div>${x.map(aCardS).join('')}`:''; }).join('');
+}
+const isQ=a=>a.kind==='quiz', kindT=a=>isQ(a)?`☑️ ${a.count} سؤال اختيارات`:'📎 ملف أو نص';
 function aCardS(a){
   const s=a.sub, over=a.due<now(), soon=!over&&a.due-now()<864e5;
   const b=!s?(over?(a.late?chip('متأخر — ما زال يُقبل','y'):chip('انتهى الموعد','r')):chip(left(a.due),soon?'y':'b')):s.status==='graded'?(hid()?chip('🔒 الدرجة محجوبة','y'):chip(`${s.grade} / ${a.max}`,'g')):s.status==='returned'?chip('↩️ أعاده المدرب للتعديل','y'):chip(s.isLate?'سُلّم متأخراً · بانتظار التصحيح':'سُلّم · بانتظار التصحيح','b');
-  return `<div class="lx-card lx-item" role="button" tabindex="0" onclick="lx.aOpen('${jsq(a.id)}')" onkeydown="if(event.key==='Enter')this.click()"><div class="lx-grow"><b data-notx>${esc(a.title)}</b><div class="lx-sub" data-notx>${esc(a.course)}</div><div class="lx-meta"><span>📅 ${when(a.due)}</span><span>${a.max} درجة</span></div></div>${b}</div>`;
+  return `<div class="lx-card lx-item" role="button" tabindex="0" onclick="lx.aOpen('${jsq(a.id)}')" onkeydown="if(event.key==='Enter')this.click()"><div class="lx-grow"><b data-notx>${esc(a.title)}</b><div class="lx-sub" data-notx>${esc(a.course)}</div><div class="lx-meta"><span>${kindT(a)}</span><span>📅 ${when(a.due)}</span><span>${a.max} درجة</span></div></div>${b}</div>`;
 }
 function aCardT(a){
   return `<div class="lx-card"><div class="lx-row"><div class="lx-grow"><b data-notx>${esc(a.title)}</b><div class="lx-sub" data-notx>${grpsTxt(a)}</div></div>${a.status==='draft'?chip('مسودة','y'):a.due<now()?chip('انتهى الموعد'):chip(left(a.due),'b')}</div>
-    <div class="lx-meta"><span>📅 ${when(a.due)}</span><span>${a.max} درجة</span>${a.manage?`<span>📥 سلّم ${a.got} من ${a.total}</span>${a.todo?chip(`${a.todo} بانتظار التصحيح`,'y'):''}`:`<span data-notx>أنشأه ${esc(a.by)}</span>`}</div>
-    ${a.manage?`<div class="btn-row"><button class="btn btn-b btn-sm" onclick="lx.aSubs('${jsq(a.id)}',this)">📥 التسليمات والتصحيح</button><button class="btn btn-out btn-sm" onclick="lx.aForm('${jsq(a.id)}')">✏️ تعديل</button><button class="btn btn-out btn-sm" onclick="lx.aDel('${jsq(a.id)}')">🗑️ حذف</button></div>`:''}</div>`;
+    <div class="lx-meta"><span>${kindT(a)}</span><span>📅 ${when(a.due)}</span><span>${a.max} درجة</span>${a.manage?`<span>📥 سلّم ${a.got} من ${a.total}</span>${a.todo?chip(`${a.todo} بانتظار التصحيح`,'y'):''}`:`<span data-notx>أنشأه ${esc(a.by)}</span>`}</div>
+    ${a.manage?`<div class="btn-row"><button class="btn btn-b btn-sm" onclick="lx.aSubs('${jsq(a.id)}',this)">📥 ${isQ(a)?'التسليمات والنتائج':'التسليمات والتصحيح'}</button><button class="btn btn-out btn-sm" onclick="lx.aForm('${jsq(a.id)}')">✏️ تعديل</button><button class="btn btn-out btn-sm" onclick="lx.aDel('${jsq(a.id)}')">🗑️ حذف</button></div>`:''}</div>`;
 }
 const A={
   aOpen(id){
     const a=S.assigns&&S.assigns.find(x=>x.id===id); if(!a)return;
-    const s=a.sub, can=!(s&&s.status==='graded')&&(a.due>now()||a.late||(s&&s.status==='returned')), key='sub';
+    if(isQ(a))return A.qOpen(a);
+    const s=a.sub, can=!a.past&&!(s&&s.status==='graded')&&(a.due>now()||a.late||(s&&s.status==='returned')), key='sub';
     const ov=modal(esc(a.title),`<div class="lx-sub" data-notx>${esc(a.course)} · ${esc(a.by)}</div><div class="lx-meta"><span>📅 ${when(a.due)}</span><span>${a.max} درجة</span>${a.late?'<span>يُقبل التسليم المتأخر</span>':''}</div>${a.body?ut(a.body):''}${fileList(a.files)}
       ${s&&s.status==='graded'?`<div class="alert as"><span class="aicon">✅</span><div>${hid()?'🔒 الدرجات محجوبة حتى موعد إعلانها':`<b>درجتك ${s.grade} من ${a.max}</b>${s.note?ut(s.note):''}`}</div></div>`:''}
       ${s&&s.status==='returned'?`<div class="alert aw"><span class="aicon">↩️</span><div><b>أعاد المدرب الواجب للتعديل</b>${ut(s.note)}</div></div>`:''}
@@ -317,29 +377,63 @@ const A={
       can?`<button class="btn btn-b" data-s>${s?'تحديث التسليم':'تسليم الواجب'}</button>`:'');
     const b=ov.querySelector('[data-s]'); if(b)b.onclick=()=>run(b,async()=>{ const r=await call('lmsSubmit',{id,body:$('lxSb').value,files:upIds(key)}); a.sub=r.sub; ov.remove(); paint('assigns'); refreshHome(); showToast('تم تسليم الواجب','s'); });
   },
-  aForm(id){ run(null,async()=>{
-    const a=id?S.assigns.find(x=>x.id===id):{title:'',body:'',secs:[],due:0,max:10,late:false,files:[],status:'published'}, secs=await getSecs();
-    const d=new Date(now()+7*864e5); d.setHours(23,59,0,0);
-    const ov=modal(id?'✏️ تعديل الواجب':'＋ واجب جديد',secPick(secs,a.secs)+fld('العنوان',`<input id="lxAt" maxlength="160" value="${escAttr(a.title)}">`)+fld('التعليمات',`<textarea id="lxAb" rows="5" maxlength="8000" placeholder="اشرح المطلوب بوضوح">${esc(a.body)}</textarea>`)
-      +fld('مرفقات الواجب',upBox('asg',a.files))+`<div class="lx-two">${fld('آخر موعد للتسليم',`<input type="datetime-local" id="lxAd" value="${toLocal(a.due||d.getTime())}">`)}${fld('الدرجة العظمى',`<input type="number" id="lxAm" min="1" max="1000" value="${a.max}">`)}</div>${tgl('lxAl','قبول التسليم بعد الموعد (يظهر أنه متأخر)',a.late)}`,
-      `<button class="btn btn-b" data-s="published">${id&&a.status==='published'?'حفظ':'نشر الواجب'}</button>${!id||a.status==='draft'?'<button class="btn btn-out" data-s="draft">حفظ كمسودة</button>':''}`);
-    ov.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>run(b,async()=>{ await call('lmsAssignSave',{id,secs:secVals(ov),title:$('lxAt').value,body:$('lxAb').value,files:upIds('asg'),due:fromLocal($('lxAd').value),max:$('lxAm').value,late:$('lxAl').checked,status:b.dataset.s}); ov.remove(); showToast(b.dataset.s==='draft'?'حُفظت المسودة':'تم حفظ الواجب','s'); reload('assigns'); })); }); },
+  /* واجب الاختيارات: يجيب المتدرب هنا، والتصحيح في الخادم فور التسليم */
+  qOpen(a){ run(null,async()=>{
+    const p=await call('lmsAssignPaper',{id:a.id}), s=a.sub, back=!!s&&s.status==='returned', used=s?s.n:0, more=a.tries-used;
+    const can=!a.past&&(back||(more>0&&(a.due>now()||a.late))), lk='bla_qz_'+a.id; let loc={}; try{ loc=JSON.parse(LS.getItem(lk)||'{}'); }catch(_){}
+    const start=!s||back, body=ed=>{ const N=p.questions; return N.map((q,i)=>`<div class="lx-card lx-eq"><div class="lx-row" style="align-items:flex-start"><div class="lx-grow">${ut(`${i+1}. ${q.text}`,'lx-qt')}</div>${p.key&&!ed?chip(`${q.got} / ${q.pts}`,q.got===q.pts?'g':'r'):chip(`${q.pts} درجة`)}</div>${qImg(q.img)}${ed?qIn(q,S.qz.a[q.id],'qans'):p.key?ansShow({...q,opts:(q.opts||[]).map(o=>o.t),answer:p.answers[q.id]}):''}</div>`).join(''); };
+    S.qz={k:lk,a:loc};
+    const ov=modal(esc(a.title),`<div class="lx-sub" data-notx>${esc(a.course)} · ${esc(a.by)}</div><div class="lx-meta"><span>${kindT(a)}</span><span>📅 ${when(a.due)}</span><span>${a.max} درجة</span><span>المحاولات ${used} من ${a.tries}</span>${a.late?'<span>يُقبل التسليم المتأخر</span>':''}</div>${a.body?ut(a.body):''}${fileList(a.files)}
+      ${s&&!back?`<div class="alert as"><span class="aicon">✅</span><div>${hid()||s.grade==null?'🔒 الدرجات محجوبة حتى موعد إعلانها':`<b>درجتك ${s.grade} من ${a.max}</b>${s.note?ut(s.note):''}`}<div class="lx-sub">سُلّم ${when(s.at)}${a.tries>1?' · تُعتمد أعلى محاولة':''}</div></div></div>`:''}
+      ${back?`<div class="alert aw"><span class="aicon">↩️</span><div><b>أعاد المدرب الواجب لتحلّه من جديد</b>${ut(s.note)}</div></div>`:''}
+      <div data-q>${can&&start?body(true):p.key?body(false):''}</div>${!can&&!s?'<div class="lx-sub">انتهى موعد التسليم ولم تسلّم هذا الواجب.</div>':''}${s&&!p.key&&a.showKey&&!back?`<div class="lx-hint">تظهر الإجابات الصحيحة هنا بعد ${when(a.due)}.</div>`:''}`,
+      can?(start?'<button class="btn btn-b" data-s>تسليم الواجب</button>':`<button class="btn btn-out" data-r>🔁 محاولة جديدة (باقي ${more})</button>`):'','lx-wide');
+    loadImgs(ov);
+    const send=b=>b.onclick=async()=>{ const miss=p.questions.filter(q=>S.qz.a[q.id]==null).length;
+      if(miss===p.questions.length)return showToast('أجب عن الأسئلة أولاً','w'); if(miss&&!await ask(`بقي ${miss} سؤال بلا إجابة. هل تريد التسليم؟`,'تسليم'))return;
+      run(b,async()=>{ const r=await call('lmsSubmit',{id:a.id,answers:S.qz.a}); a.sub=r.sub; try{LS.removeItem(lk);}catch(_){} ov.remove(); paint('assigns'); refreshHome();
+        modal('✅ سُلّم الواجب',empty('🎉',r.last==null||hid()?'وصلت إجاباتك. تظهر الدرجة عند إعلانها.':`<div class="lx-big">${r.last} / ${a.max}</div>درجتك${a.tries>r.sub.n?`<div class="lx-sub">باقي لك ${a.tries-r.sub.n} محاولة قبل الموعد</div>`:''}`),'','lx-sm'); }); };
+    const f=ov.querySelector('[data-s]'), n=ov.querySelector('[data-r]'); if(f)send(f);
+    if(n)n.onclick=()=>{ S.qz.a={}; ov.querySelector('[data-q]').innerHTML=body(true); loadImgs(ov); n.className='btn btn-b'; n.textContent='تسليم المحاولة'; send(n); };
+  }); },
+  qans(id,v,multi,on){ const Z=S.qz; if(!Z)return; if(multi){ const a=(Z.a[id]||[]).filter(x=>x!==v); if(on)a.push(v); if(a.length)Z.a[id]=a; else delete Z.a[id]; } else Z.a[id]=v; try{LS.setItem(Z.k,JSON.stringify(Z.a));}catch(_){} },
+  setCourse(pg,v){ S.fc=v; paint(pg); },
+  aForm(id,_,hub){ run(null,async()=>{
+    const secs=await getSecs(), g=id&&isQ(S.assigns.find(x=>x.id===id))?await call('lmsAssignGet',{id}):null;
+    const a=g?g.item:id?S.assigns.find(x=>x.id===id):{title:'',body:'',secs:hub?hubKeys():[],due:0,max:10,late:false,files:[],status:'published',kind:'',tries:1,showKey:false};
+    const lock=!!(id&&((g&&g.locked)||S.assigns.find(x=>x.id===id).got)), d=new Date(now()+7*864e5); d.setHours(23,59,0,0);
+    S.ed={locked:!!(g&&g.locked),qs:g?g.questions:[]}; let kind=a.kind||(S.v>1?'':'file');
+    const K=[['quiz','☑️','أسئلة اختيارات','يجيب المتدرب داخل المنصة، وتُصحَّح تلقائياً'],['file','📎','ملف أو نص','يرفع المتدرب حله ملفاً أو يكتبه، وتصحّحه بنفسك']];
+    const ov=modal(id?'✏️ تعديل الواجب':'＋ واجب جديد',(S.v>1?`<div class="mform-group"><label>نوع الواجب</label><div class="lx-kinds" role="radiogroup" aria-label="نوع الواجب">${K.map(([k,i,t,h])=>`<label class="lx-kind"><input type="radio" name="lxKind" value="${k}" ${kind===k?'checked':''} ${lock?'disabled':''}><span class="lx-gico">${i}</span><span><b>${t}</b><i>${h}</i></span></label>`).join('')}</div></div>`:'')
+      +`<div data-rest>${secPick(secs,a.secs)}${fld('العنوان',`<input id="lxAt" maxlength="160" value="${escAttr(a.title)}">`)}${fld('التعليمات',`<textarea id="lxAb" rows="3" maxlength="8000" placeholder="اشرح المطلوب بوضوح">${esc(a.body)}</textarea>`)}
+      ${fld('ملفات تعطيها للمتدربين',upBox('asg',a.files))}<div class="lx-two">${fld('آخر موعد للتسليم',`<input type="datetime-local" id="lxAd" value="${toLocal(a.due||d.getTime())}">`)}<div data-k="file">${fld('الدرجة العظمى',`<input type="number" id="lxAm" min="1" max="1000" value="${a.max}">`)}</div><div data-k="quiz">${fld('عدد المحاولات',`<input type="number" id="lxAr" min="1" max="10" value="${a.tries||1}">`,'تُعتمد أعلى محاولة')}</div></div>
+      ${tgl('lxAl','قبول التسليم بعد الموعد (يظهر أنه متأخر)',a.late)}<div data-k="quiz">${tgl('lxAk','إظهار الإجابات الصحيحة بعد الموعد لمن سلّم',a.showKey)}
+        ${S.ed.locked?'<div class="alert aw"><span class="aicon">ℹ️</span>سلّم متدربون هذا الواجب. تقدر تعدّل النص والإجابة الصحيحة والدرجات، وتُعاد النتائج تلقائياً، لكن لا تضيف أسئلة أو تحذفها.</div>':''}
+        <div class="lx-row" style="margin-top:12px"><div class="stitle lx-grow" style="margin:0">الأسئلة</div><span class="lx-chip b" id="lxQn"></span></div><div id="lxQs"></div>
+        ${S.ed.locked?'':`<div class="lx-addq">${['mcq','multi','tf'].map(t=>`<button type="button" class="btn btn-out btn-sm" onclick="lx.qn('${t}')">＋ ${QT[t]}</button>`).join('')}</div>`}</div></div>`,
+      `<button class="btn btn-b" data-s="published">${id&&a.status==='published'?'حفظ':'نشر الواجب'}</button>${!id||a.status==='draft'?'<button class="btn btn-out" data-s="draft">حفظ كمسودة</button>':''}`,'lx-wide');
+    const pick=()=>{ ov.querySelector('[data-rest]').hidden=!kind; ov.querySelector('.lx-foot').style.display=kind?'':'none'; ov.querySelectorAll('[data-k]').forEach(e=>{ e.hidden=e.dataset.k!==kind; }); };
+    ov.querySelectorAll('[name=lxKind]').forEach(i=>i.onchange=()=>{ kind=i.value; pick(); }); pick(); qsPaint(); loadImgs(ov);
+    const late=$('lxAl'), key=$('lxAk'); late.onchange=()=>{ if(late.checked)key.checked=false; }; key.onchange=()=>{ if(key.checked)late.checked=false; };
+    ov.querySelectorAll('[data-s]').forEach(b=>b.onclick=()=>run(b,async()=>{ const o={id,secs:secVals(ov),title:$('lxAt').value,body:$('lxAb').value,files:upIds('asg'),due:fromLocal($('lxAd').value),late:late.checked,status:b.dataset.s};
+      if(S.v>1)o.kind=kind; if(kind==='quiz')Object.assign(o,{tries:$('lxAr').value,showKey:key.checked,questions:S.ed.qs}); else o.max=$('lxAm').value;
+      await call('lmsAssignSave',o,60000); ov.remove(); showToast(b.dataset.s==='draft'?'حُفظت المسودة':'تم حفظ الواجب','s'); reload('assigns'); })); }); },
   async aDel(id){ const a=S.assigns.find(x=>x.id===id); if(await ask(`حذف «${a.title}»؟${a.got?` وصله ${a.got} تسليم ولن تظهر بعد الحذف.`:''}`,'حذف'))run(null,async()=>{ await call('lmsAssignDelete',{id}); reload('assigns'); }); },
   aSubs(id,b){ return run(b,async()=>{
-    const r=await call('lmsSubs',{id}), a=r.item, ov=modal(`📥 ${esc(a.title)}`,'<div data-l></div>',user.role==='t'?'<button class="btn btn-out" data-t>📊 نقل الدرجات إلى بنود المقرر</button>':'','lx-wide');
+    const r=await call('lmsSubs',{id}), a=r.item, keepA=id=>(r.rows.find(y=>y.sub&&y.sub.id===id).sub.answers), ov=modal(`📥 ${esc(a.title)}`,'<div data-l></div>',user.role==='t'?'<button class="btn btn-out" data-t>📊 نقل الدرجات إلى بنود المقرر</button>':'','lx-wide');
     const gc=()=>chip(`صُحّح ${r.rows.filter(x=>x.sub&&x.sub.status==='graded').length}`,'g');
     const draw=()=>{ const g=r.rows.filter(x=>x.sub), n=r.rows.filter(x=>!x.sub);
       ov.querySelector('[data-l]').innerHTML=`<div class="lx-meta">${chip(`سلّم ${g.length} من ${r.rows.length}`,'b')}<span data-c>${gc()}</span></div>
         ${g.map(x=>{ const s=x.sub, k=esc(s.id); return `<div class="lx-card" data-sub="${k}"><div class="lx-row"><div class="lx-grow"><b data-notx>${esc(x.name)}</b><div class="lx-sub">${esc(x.sid)} · شعبة ${esc(x.grp)} · ${when(s.at)}</div></div>${s.isLate?chip('متأخر','y'):''}${s.status==='graded'?chip(`${s.grade} / ${a.max}`,'g'):s.status==='returned'?chip('أُعيد للتعديل','y'):chip('جديد','b')}</div>
-          ${s.body?ut(s.body):''}${fileList(s.files)}
+          ${isQ(a)?`<details class="lx-det"><summary>إجابات المتدرب${s.n>1?` · المحاولات ${s.n}`:''}</summary>${(r.questions||[]).map((q,i)=>`<div class="lx-quote">${ut(`${i+1}. ${q.text}`)}${ansShow({...q,answer:(s.answers||{})[q.id]})}</div>`).join('')}</details>`:(s.body?ut(s.body):'')+fileList(s.files)}
           <div class="lx-gr"><input type="number" class="lp-in" aria-label="الدرجة من ${a.max}" placeholder="من ${a.max}" min="0" max="${a.max}" step="0.25" value="${s.grade==null?'':s.grade}" data-g><input class="lp-in" aria-label="ملاحظات للمتدرب" placeholder="ملاحظات للمتدرب" maxlength="2000" value="${escAttr(s.note||'')}" data-n><button class="btn btn-b btn-sm" data-ok>حفظ الدرجة</button><button class="btn btn-out btn-sm" data-back>↩️ إعادة للتعديل</button></div></div>`; }).join('')}
         ${n.length?`<details class="lx-det"><summary>لم يسلّموا بعد (${n.length})</summary><div class="lx-meta" data-notx>${n.map(x=>chip(`${esc(x.name)} · ${esc(x.grp)}`)).join('')}</div></details>`:''}`;
       ov.querySelectorAll('[data-sub]').forEach(c=>{ const x=r.rows.find(y=>y.sub&&y.sub.id===c.dataset.sub);
-        const go=(back,b)=>run(b,async()=>{ x.sub=(await call('lmsGrade',{id:x.sub.id,seenAt:x.sub.at,grade:c.querySelector('[data-g]').value,note:c.querySelector('[data-n]').value,giveBack:back})).sub; ov._dirty=[...ov.querySelectorAll('[data-sub]')].some(o=>{ if(o===c)return false; const y=r.rows.find(z=>z.sub&&z.sub.id===o.dataset.sub).sub; return o.querySelector('[data-g]').value!==(y.grade==null?'':String(y.grade))||o.querySelector('[data-n]').value!==(y.note||''); });
+        const go=(back,b)=>run(b,async()=>{ const an=keepA(x.sub.id); x.sub=(await call('lmsGrade',{id:x.sub.id,seenAt:x.sub.at,grade:c.querySelector('[data-g]').value,note:c.querySelector('[data-n]').value,giveBack:back})).sub; x.sub.answers=an; S.at['book:'+S.scope]=0; ov._dirty=[...ov.querySelectorAll('[data-sub]')].some(o=>{ if(o===c)return false; const y=r.rows.find(z=>z.sub&&z.sub.id===o.dataset.sub).sub; return o.querySelector('[data-g]').value!==(y.grade==null?'':String(y.grade))||o.querySelector('[data-n]').value!==(y.note||''); });
           const nw=document.createElement('div'); nw.innerHTML=x.sub.status==='graded'?chip(`${x.sub.grade} / ${a.max}`,'g'):chip('أُعيد للتعديل','y'); const row=c.querySelector('.lx-row'); row.querySelectorAll(':scope > .lx-chip').forEach((e,i,z)=>{ if(i===z.length-1)e.replaceWith(nw.firstChild); }); ov.querySelector('[data-c]').innerHTML=gc(); showToast(back?'أُعيد للمتدرب':'حُفظت الدرجة','s'); S.at.assigns=0; });
         c.querySelector('[data-ok]').onclick=e=>go(false,e.target); c.querySelector('[data-back]').onclick=e=>go(true,e.target); }); };
     draw(); const t=ov.querySelector('[data-t]'); if(t)t.onclick=()=>toGrades(a,r.rows.map(x=>({sid:x.sid,score:x.sub&&x.sub.status==='graded'?x.sub.grade:null})));
-    new MutationObserver((_,o)=>{ if(!ov.isConnected){ o.disconnect(); if(!S.at.assigns)load('assigns'); } }).observe(document.body,{childList:true}); }); }
+    new MutationObserver((_,o)=>{ if(!ov.isConnected){ o.disconnect(); if(!S.at.assigns)load('assigns'); if(S.hub==='book')load('community'); } }).observe(document.body,{childList:true}); }); }
 };
 /* نقل الدرجات إلى «بنود الدرجات» القائمة عبر نفس فعل saveDetailGrades ونفس شكله */
 function toGrades(item,scores){
@@ -370,9 +464,10 @@ function viewExams(){
   if(S.err.exams)return h+errBox(S.err.exams,"lx.reload('exams')");
   const l=S.exams; if(!l)return h+loading();
   if(!l.length)return h+empty('📭',isT()?'لم تنشئ أي اختبار بعد':'لا توجد اختبارات حالياً');
-  return h+(isS()?l.slice().sort((a,b)=>(xOpen(b)-xOpen(a))||(b.closes-a.closes)):l).map(isS()?xCardS:xCardT).join('');
+  return h+courseFilter('exams',l)+xList(byCourse(l));
 }
-const xOpen=x=>(x.my.some(t=>t.status==='active')||(x.opens<=now()&&x.closes>now()&&x.my.length<x.tries))?1:0;
+const xList=l=>split(l,l=>(isS()?l.slice().sort((a,b)=>(xOpen(b)-xOpen(a))||(b.closes-a.closes)):l).map(isS()?xCardS:xCardT).join(''));
+const xOpen=x=>!x.past&&(x.my.some(t=>t.status==='active')||(x.opens<=now()&&x.closes>now()&&x.my.length<x.tries))?1:0;
 function xCardS(x){
   const act=x.my.find(t=>t.status==='active'), done=x.my.filter(t=>t.status==='done'), n=now();
   return `<div class="lx-card ${xOpen(x)?'lx-hot':''}"><div class="lx-row"><div class="lx-grow"><b data-notx>${esc(x.title)}</b><div class="lx-sub" data-notx>${esc(x.course)}</div></div>${act?chip('جارٍ الآن','y'):x.opens>n?chip('يبدأ '+when(x.opens),'b'):x.closes>n?chip('مفتوح · '+left(x.closes),'g'):chip('انتهى')}</div>
@@ -386,6 +481,11 @@ function xCardT(x){
     <div class="lx-meta"><span>⏱️ ${x.mins} دقيقة</span><span>❓ ${x.count} سؤال</span><span>${x.max} درجة</span><span>${when(x.opens)} ← ${when(x.closes)}</span>${x.manage?`<span>أدّاه ${x.took} من ${x.total}</span>${x.todo?chip(`${x.todo} بانتظار التصحيح`,'y'):''}${isT()?'':`<span data-notx>المدرب: ${esc(x.by)}</span>`}`:`<span data-notx>أنشأه ${esc(x.by)}</span>`}</div>
     ${x.manage?`<div class="btn-row"><button class="btn btn-b btn-sm" onclick="lx.xResults('${jsq(x.id)}',this)">📊 ${isT()?'النتائج والتصحيح':'النتائج'}</button>${!isT()?'':`${x.show==='hold'&&x.status==='published'?`<button class="btn btn-out btn-sm" onclick="lx.xRelease('${jsq(x.id)}',${!x.released},this)">${x.released?'🔒 إخفاء النتائج':'📢 إعلان النتائج'}</button>`:''}<button class="btn btn-out btn-sm" onclick="lx.xForm('${jsq(x.id)}',this)">✏️ تعديل</button><button class="btn btn-out btn-sm" onclick="lx.xDel('${jsq(x.id)}')">🗑️ حذف</button>`}</div>`:''}</div>`;
 }
+/* عرض إجابة متدرب مع الصحيح */
+function ansShow(q){ const a=q.answer;
+  if(q.type==='mcq'||q.type==='multi'){ const A=a==null?[]:[].concat(a), K=[].concat(q.ans); return q.opts.map((o,i)=>`<div class="lx-ro ${K.includes(i)?'ok':A.includes(i)?'no':''}">${A.includes(i)?'●':'○'} <span data-notx>${esc(o)}</span>${K.includes(i)?' ✓':''}</div>`).join('')+(A.length?'':'<div class="lx-sub">لم يُجب</div>'); }
+  if(q.type==='tf')return `<div class="lx-ro ${a==null?'':a===q.ans?'ok':'no'}">الإجابة: ${a==null?'لم يُجب':a?'صح':'خطأ'}</div>${a!==q.ans?`<div class="lx-ro ok">الصحيح: ${q.ans?'صح':'خطأ'}</div>`:''}`;
+  return `<div class="lx-quote">${a?ut(a):'<span class="lx-sub">لم يُجب</span>'}</div>${(q.ans||[]).length?`<div class="lx-sub" data-notx>الإجابات المقبولة: ${q.ans.map(esc).join('، ')}</div>`:''}`; }
 /* ── منشئ الاختبار ── */
 const newQ=t=>({type:t,text:'',img:'',opts:t==='mcq'||t==='multi'?['','','','']:[],ans:t==='multi'||t==='short'?[]:null,pts:1});
 function qEd(q,i){
@@ -412,9 +512,9 @@ const X={
   qm(i,d){ const a=S.ed.qs; [a[i],a[i+d]]=[a[i+d],a[i]]; dirtyEd(); qsPaint(); },
   qn(t){ S.ed.qs.push(newQ(t)); dirtyEd(); qsPaint(); const h=$('lxQs').lastElementChild; h.scrollIntoView({block:'center'}); h.querySelector('textarea').focus(); },
   qi(i,inp){ const f=inp.files[0], q=S.ed.qs[i]; inp.value=''; if(f)run(inp.parentNode,async()=>{ q.img=(await sendFile(f)).id; dirtyEd(); qsPaint(); }); },
-  xForm(id,b){ return run(b,async()=>{
+  xForm(id,b,hub){ return run(b,async()=>{
     const secs=await getSecs(), g=id?await call('lmsExamGet',{id}):null, d=new Date(now()+864e5); d.setMinutes(0,0,0);
-    const x=g?g.exam:{title:'',body:'',secs:[],opens:d.getTime(),closes:d.getTime()+72e5,mins:30,tries:1,shuffle:true,show:'close',showKey:false,status:'draft'};
+    const x=g?g.exam:{title:'',body:'',secs:hub?hubKeys():[],opens:d.getTime(),closes:d.getTime()+72e5,mins:30,tries:1,shuffle:true,show:'close',showKey:false,status:'draft'};
     S.ed={locked:!!(g&&g.locked),qs:g?g.questions:[]};
     const op=(v,t)=>`<option value="${v}" ${x.show===v?'selected':''}>${t}</option>`;
     const ov=modal(id?'✏️ تعديل الاختبار':'＋ اختبار جديد',`${S.ed.locked?'<div class="alert aw"><span class="aicon">ℹ️</span>بدأ متدربون هذا الاختبار. تقدر تعدّل النص والإجابة الصحيحة والدرجات، وتُعاد النتائج تلقائياً، لكن لا تضيف أسئلة أو تحذفها.</div>':''}
@@ -440,11 +540,7 @@ const X={
     const t=ov.querySelector('[data-t]'); if(t)t.onclick=()=>toGrades(x,r.rows.map(y=>({sid:y.sid,score:best(y.tries)}))); }); },
   xReview(id,b,exam){ return run(b,async()=>{
     const r=await call('lmsExamReview',{id}), staff=!!exam, man=staff&&isT(), t=r.attempt;
-    const show=q=>{ const a=q.answer;
-      if(q.type==='mcq'||q.type==='multi'){ const A=a==null?[]:[].concat(a), K=[].concat(q.ans); return q.opts.map((o,i)=>`<div class="lx-ro ${K.includes(i)?'ok':A.includes(i)?'no':''}">${A.includes(i)?'●':'○'} <span data-notx>${esc(o)}</span>${K.includes(i)?' ✓':''}</div>`).join('')+(A.length?'':'<div class="lx-sub">لم يُجب</div>'); }
-      if(q.type==='tf')return `<div class="lx-ro ${a==null?'':a===q.ans?'ok':'no'}">الإجابة: ${a==null?'لم يُجب':a?'صح':'خطأ'}</div>${a!==q.ans?`<div class="lx-ro ok">الصحيح: ${q.ans?'صح':'خطأ'}</div>`:''}`;
-      return `<div class="lx-quote">${a?ut(a):'<span class="lx-sub">لم يُجب</span>'}</div>${(q.ans||[]).length?`<div class="lx-sub" data-notx>الإجابات المقبولة: ${q.ans.map(esc).join('، ')}</div>`:''}`; };
-    const ov=modal(staff?`${man?'تصحيح':'إجابات'}: ${esc(t.name)}`:esc(r.exam.title),`<div class="lx-meta">${chip(t.pending?'يحتاج تصحيحاً':`الدرجة ${t.score} من ${r.exam.max}`,t.pending?'y':'g')}${staff&&t.leaves?chip(`خرج من الصفحة ${t.leaves} مرة`,'y'):''}</div>${r.questions.map((q,i)=>`<div class="lx-card"><div class="lx-row" style="align-items:flex-start"><div class="lx-grow">${ut(`${i+1}. ${q.text}`)}</div>${man?`<label class="lx-pts"><input type="number" min="0" max="${q.pts}" step="0.25" aria-label="درجة السؤال ${i+1}" data-q="${esc(q.id)}" value="${q.got==null?'':q.got}"> / ${q.pts}</label>`:chip(`${q.got==null?'—':q.got} / ${q.pts}`,q.got===q.pts?'g':q.got?'y':'r')}</div>${qImg(q.img)}${show(q)}</div>`).join('')}`,staff?(man?'<button class="btn btn-b" data-s>حفظ التصحيح</button>':'')+'<button class="btn btn-out" data-b>رجوع للنتائج</button>':'','lx-wide');
+    const ov=modal(staff?`${man?'تصحيح':'إجابات'}: ${esc(t.name)}`:esc(r.exam.title),`<div class="lx-meta">${chip(t.pending?'يحتاج تصحيحاً':`الدرجة ${t.score} من ${r.exam.max}`,t.pending?'y':'g')}${staff&&t.leaves?chip(`خرج من الصفحة ${t.leaves} مرة`,'y'):''}</div>${r.questions.map((q,i)=>`<div class="lx-card"><div class="lx-row" style="align-items:flex-start"><div class="lx-grow">${ut(`${i+1}. ${q.text}`)}</div>${man?`<label class="lx-pts"><input type="number" min="0" max="${q.pts}" step="0.25" aria-label="درجة السؤال ${i+1}" data-q="${esc(q.id)}" value="${q.got==null?'':q.got}"> / ${q.pts}</label>`:chip(`${q.got==null?'—':q.got} / ${q.pts}`,q.got===q.pts?'g':q.got?'y':'r')}</div>${qImg(q.img)}${ansShow(q)}</div>`).join('')}`,staff?(man?'<button class="btn btn-b" data-s>حفظ التصحيح</button>':'')+'<button class="btn btn-out" data-b>رجوع للنتائج</button>':'','lx-wide');
     loadImgs(ov);
     if(staff)ov.querySelector('[data-b]').onclick=()=>{ov.remove();X.xResults(exam);};
     if(man){
@@ -482,11 +578,11 @@ function take(r){
   E.bye=e=>{ e.preventDefault(); e.returnValue=''; };
   document.addEventListener('visibilitychange',E.vis); window.addEventListener('beforeunload',E.bye);
 }
-function qIn(q,a){
+function qIn(q,a,fn='ans'){
   const id=jsq(q.id), n='x'+esc(q.id);
-  if(q.type==='mcq'||q.type==='multi'){ const m=q.type==='multi'; return `<div class="lx-opts">${m?'<div class="lx-hint">اختر كل الإجابات الصحيحة</div>':''}${q.opts.map(o=>`<label><input type="${m?'checkbox':'radio'}" name="${n}" ${(m?(a||[]).includes(o.i):a===o.i)?'checked':''} onchange="lx.ans('${id}',${o.i},${m},this.checked)"><span data-notx dir="auto">${esc(o.t)}</span></label>`).join('')}</div>`; }
-  if(q.type==='tf')return `<div class="lx-opts lx-tf">${[[1,'صح'],[0,'خطأ']].map(([v,t])=>`<label><input type="radio" name="${n}" ${a===v?'checked':''} onchange="lx.ans('${id}',${v})"><span>${t}</span></label>`).join('')}</div>`;
-  return q.type==='short'?`<input class="lp-in" dir="auto" maxlength="300" aria-label="إجابتك" placeholder="إجابتك" value="${escAttr(a||'')}" oninput="lx.ans('${id}',this.value)">`:`<textarea class="lp-in" dir="auto" rows="6" maxlength="6000" aria-label="إجابتك" placeholder="اكتب إجابتك" oninput="lx.ans('${id}',this.value)">${esc(a||'')}</textarea>`;
+  if(q.type==='mcq'||q.type==='multi'){ const m=q.type==='multi'; return `<div class="lx-opts">${m?'<div class="lx-hint">اختر كل الإجابات الصحيحة</div>':''}${q.opts.map(o=>`<label><input type="${m?'checkbox':'radio'}" name="${n}" ${(m?(a||[]).includes(o.i):a===o.i)?'checked':''} onchange="lx.${fn}('${id}',${o.i},${m},this.checked)"><span data-notx dir="auto">${esc(o.t)}</span></label>`).join('')}</div>`; }
+  if(q.type==='tf')return `<div class="lx-opts lx-tf">${[[1,'صح'],[0,'خطأ']].map(([v,t])=>`<label><input type="radio" name="${n}" ${a===v?'checked':''} onchange="lx.${fn}('${id}',${v})"><span>${t}</span></label>`).join('')}</div>`;
+  return q.type==='short'?`<input class="lp-in" dir="auto" maxlength="300" aria-label="إجابتك" placeholder="إجابتك" value="${escAttr(a||'')}" oninput="lx.${fn}('${id}',this.value)">`:`<textarea class="lp-in" dir="auto" rows="6" maxlength="6000" aria-label="إجابتك" placeholder="اكتب إجابتك" oninput="lx.${fn}('${id}',this.value)">${esc(a||'')}</textarea>`;
 }
 function prog(){ const E=S.ex; E.el.querySelectorAll('.lx-dots button').forEach((b,i)=>b.classList.toggle('on',E.a[E.qs[i].id]!=null)); }
 function tick(){
@@ -539,6 +635,6 @@ window.getNotifications=function(){
 };
 /* تبديل الحساب على الجهاز نفسه: لا يبقى شيء من حساب سابق */
 const baseShow=showApp;
-window.showApp=function(){ const id=user&&user.role+user.id; if(S.who!==id){ Object.assign(S,{who:id,home:null,tab:'all',scope:'all',feeds:{},groups:null,open:{},drafts:{},up:{},assigns:null,exams:null,secs:[],at:{},err:{}}); homeAt=0; for(const k in BLOBS){ URL.revokeObjectURL(BLOBS[k].url); delete BLOBS[k]; } } baseShow(); if(user&&user.role==='a')refreshHome(); };
+window.showApp=function(){ const id=user&&user.role+user.id; if(S.who!==id){ Object.assign(S,{who:id,home:null,tab:'all',scope:'all',feeds:{},groups:null,open:{},drafts:{},up:{},assigns:null,exams:null,secs:[],at:{},err:{},v:0,hub:'feed',fc:'',book:{},qz:null}); homeAt=0; for(const k in BLOBS){ URL.revokeObjectURL(BLOBS[k].url); delete BLOBS[k]; } } baseShow(); if(user&&user.role==='a')refreshHome(); };
 window.lx=Object.assign({reload,home:refreshHome,upAdd,openFile,secFilter,upDel(k,i){ S.up[k].splice(i,1); upPaint(k); }},C,A,X);
 })();
