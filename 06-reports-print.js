@@ -111,7 +111,7 @@ function _openStud(sid){return `onclick="document.getElementById('detailModal').
 // تفاصيل بطاقات "لوحة المؤشرات الشاملة والأوائل"
 function showOverallStat(kind){
   const ranked=studentRanking();
-  const stRow=s=>`<div ${_openStud(s.sid)}>${detailRow(esc(String(s.name).split(' ').slice(0,3).join(' '))+' · شعبة '+esc(s.grp||'—'),s.avg+'%',s.avg>=70?'var(--green)':s.avg>=60?'var(--gold)':'var(--red)')}</div>`;
+  const stRow=s=>`<div ${_openStud(s.sid)}>${detailRow(esc(fullName(s.name))+' · شعبة '+esc(s.grp||'—'),s.avg+'%',s.avg>=70?'var(--green)':s.avg>=60?'var(--gold)':'var(--red)')}</div>`;
   if(kind==='students'){
     let html=`<div style="font-size:13px;color:var(--muted);margin-bottom:8px">كل المتدربين (${ranked.length}) — اضغط للتفاصيل:</div>`;
     ranked.forEach(s=>html+=stRow(s)); showDetail('المتدربون','🎓',html);
@@ -136,7 +136,7 @@ function showOverallStat(kind){
     const pass=done.filter(isPass), fail=done.filter(c=>!isPass(c));
     let html=`<div style="font-size:13px;color:var(--muted);margin-bottom:8px">المقررات المرصودة (${done.length}):</div>`;
     html+=detailRow('ناجحة (60%+)',pass.length+' مقرر','var(--green)')+detailRow('راسبة (<60%)',fail.length+' مقرر','var(--red)');
-    if(fail.length){html+=`<div style="font-size:12px;color:var(--muted);margin-top:12px">الراسبة:</div>`;fail.forEach(c=>{const nm=c.sname||c.name||c.sid;html+=`<div ${_openStud(c.sid)}>${detailRow(esc(String(nm).split(' ').slice(0,3).join(' '))+' · '+esc(c.course),Math.round(c.pct)+'%','var(--red)')}</div>`;});}
+    if(fail.length){html+=`<div style="font-size:12px;color:var(--muted);margin-top:12px">الراسبة:</div>`;fail.forEach(c=>{const nm=c.sname||c.name||c.sid;html+=`<div ${_openStud(c.sid)}>${detailRow(esc(fullName(nm))+' · '+esc(c.course),Math.round(c.pct)+'%','var(--red)')}</div>`;});}
     showDetail('نسبة النجاح','✅',html);
   } else if(kind==='deprived'){ showRepDetail('deprived'); }
   else if(kind==='top10'){
@@ -146,11 +146,11 @@ function showOverallStat(kind){
   } else if(kind==='highabs'){
     const hi=ranked.filter(s=>s.avgAbs>=15);
     let html=hi.length?`<div style="font-size:13px;color:var(--muted);margin-bottom:8px">غياب مرتفع 15%+ (${hi.length}):</div>`:'<div class="alert as"><span class="aicon">✅</span>لا أحد بغياب مرتفع</div>';
-    hi.forEach(s=>html+=`<div ${_openStud(s.sid)}>${detailRow(esc(String(s.name).split(' ').slice(0,3).join(' ')),s.avgAbs+'%','var(--red)')}</div>`); showDetail('غياب مرتفع','📉',html);
+    hi.forEach(s=>html+=`<div ${_openStud(s.sid)}>${detailRow(esc(fullName(s.name)),s.avgAbs+'%','var(--red)')}</div>`); showDetail('غياب مرتفع','📉',html);
   } else if(kind==='perfect'){
     const p=ranked.filter(s=>s.avgAbs===0);
     let html=`<div style="font-size:13px;color:var(--muted);margin-bottom:8px">حضور كامل (${p.length}):</div>`;
-    p.forEach(s=>html+=`<div ${_openStud(s.sid)}>${detailRow(esc(String(s.name).split(' ').slice(0,3).join(' ')),'0% غياب','var(--green)')}</div>`); showDetail('حضور كامل','✅',html);
+    p.forEach(s=>html+=`<div ${_openStud(s.sid)}>${detailRow(esc(fullName(s.name)),'0% غياب','var(--green)')}</div>`); showDetail('حضور كامل','✅',html);
   }
 }
 // تصنيف حالات الإشعارات (نفس منطق صفحة الإشعارات)
@@ -171,7 +171,7 @@ function notifClassified(){
 function showBandStudents(min,max,lbl){
   const ranked=studentRanking().filter(s=>s.avg>=min&&s.avg<max);
   let html=ranked.length?`<div style="font-size:13px;color:var(--muted);margin-bottom:8px">${esc(lbl)} (${ranked.length} متدرب) — اضغط للتفاصيل:</div>`:'<div class="alert ab"><span class="aicon">ℹ️</span>لا يوجد متدربون في هذه الفئة</div>';
-  ranked.forEach(s=>html+=`<div ${_openStud(s.sid)}>${detailRow(esc(String(s.name).split(' ').slice(0,3).join(' '))+' · شعبة '+esc(s.grp||'—'),s.avg+'%',s.avg>=70?'var(--green)':s.avg>=60?'var(--gold)':'var(--red)')}</div>`);
+  ranked.forEach(s=>html+=`<div ${_openStud(s.sid)}>${detailRow(esc(fullName(s.name))+' · شعبة '+esc(s.grp||'—'),s.avg+'%',s.avg>=70?'var(--green)':s.avg>=60?'var(--gold)':'var(--red)')}</div>`);
   showDetail('توزيع المعدلات — '+lbl,'📈',html);
 }
 // تفاصيل بطاقات صفحة "الإشعارات الأكاديمية"
@@ -194,7 +194,7 @@ function showNotifStat(kind){
   });
   let html=byStu.size?`<div style="font-size:13px;color:var(--muted);margin-bottom:8px">${m[1]} (${byStu.size} متدرب):</div>`:'<div class="alert as"><span class="aicon">✅</span>لا توجد حالات</div>';
   byStu.forEach(s=>{
-    html+=`<div ${_openStud(s.sid)}>${detailRow(esc(String(s.name).split(' ').slice(0,3).join(' '))+' · شعبة '+esc(s.grp),s.items.join(' · '),m[3])}</div>`;
+    html+=`<div ${_openStud(s.sid)}>${detailRow(esc(fullName(s.name))+' · شعبة '+esc(s.grp),s.items.join(' · '),m[3])}</div>`;
   });
   showDetail(m[1],m[2],html);
 }
@@ -231,7 +231,7 @@ function showTrainerSub(kind){
     const ids=[...new Set(tc.map(c=>c.sid))];
     const rows=ids.map(id=>{const sc=tc.filter(c=>c.sid===id);return {sc,a:avgScoredNum(sc)};}).sort((x,y)=>y.a-x.a);
     let html=back+`<div style="font-size:13px;color:var(--muted);margin-bottom:8px">متدربو ${esc(t)} (${ids.length}):</div>`;
-    rows.forEach(o=>{const nm=o.sc[0].sname||o.sc[0].name||o.sc[0].sid;html+=detailRow(esc(String(nm).split(' ').slice(0,3).join(' '))+' · شعبة '+esc(o.sc[0].grp||'—'),o.sc.length+' مقرر · '+o.a+'%',o.a>=70?'var(--green)':o.a>=60?'var(--gold)':'var(--red)');});
+    rows.forEach(o=>{const nm=o.sc[0].sname||o.sc[0].name||o.sc[0].sid;html+=detailRow(esc(fullName(nm))+' · شعبة '+esc(o.sc[0].grp||'—'),o.sc.length+' مقرر · '+o.a+'%',o.a>=70?'var(--green)':o.a>=60?'var(--gold)':'var(--red)');});
     showDetail('متدربو '+t,'👥',html);
   } else if(kind==='courses'||kind==='avg'){
     const courses=window._trCourses||[...new Set(tc.map(c=>c.course))];
@@ -248,7 +248,7 @@ function showTrainerSub(kind){
       byS.get(sid).notes.push(`${c.course} (${isHighAbs(c)?'غياب '+Math.round(c.abs)+'%':'درجة '+Math.round(c.pct)+'%'})`);
     });
     let html=back+(byS.size?`<div style="font-size:13px;color:var(--muted);margin-bottom:8px">متدربون يحتاجون متابعة (${byS.size} متدرب):</div>`:'<div class="alert as"><span class="aicon">✅</span>لا توجد إشعارات لهذا المدرب</div>');
-    byS.forEach(s=>{html+=`<div ${_openStud(s.sid)}>${detailRow(esc(String(s.name).split(' ').slice(0,3).join(' '))+' · شعبة '+esc(s.grp||'—'),s.notes.join(' · '),'var(--red)')}</div>`;});
+    byS.forEach(s=>{html+=`<div ${_openStud(s.sid)}>${detailRow(esc(fullName(s.name))+' · شعبة '+esc(s.grp||'—'),s.notes.join(' · '),'var(--red)')}</div>`;});
     showDetail('إشعارات '+t,'⚠️',html);
   }
 }
@@ -260,7 +260,7 @@ function showTrainerCourseStudents(i){
   const back=`<div onclick="backToTrainer()" style="cursor:pointer;color:var(--acc-b);font-size:13px;margin-bottom:12px">← رجوع لبطاقة المدرب</div>`;
   let html=back+`<div style="font-size:13px;color:var(--muted);margin-bottom:8px">${esc(co)} — المتدربون (${cc.length}):</div>`;
   cc.forEach(c=>{const nm=c.sname||c.name||c.sid;const extra=isHighAbs(c)?' · غياب '+Math.round(c.abs)+'%':'';
-    html+=detailRow(esc(String(nm).split(' ').slice(0,3).join(' '))+' · شعبة '+esc(c.grp||'—'),Math.round(c.pct)+'%'+extra,isPass(c)?'var(--green)':'var(--red)');});
+    html+=detailRow(esc(fullName(nm))+' · شعبة '+esc(c.grp||'—'),Math.round(c.pct)+'%'+extra,isPass(c)?'var(--green)':'var(--red)');});
   showDetail('مقرر: '+co,'📘',html);
 }
 // تفاصيل المادة عند المدرب — مقسّمة حسب الشعبة (كل شعبة بمتوسطها) + خطة المتطلب
@@ -294,7 +294,7 @@ function showTrainerCourseDetail(course){
         <span style="background:${gset.t};color:${gset.c};border-radius:10px;padding:3px 12px;font-size:13px;font-weight:800">${ga}%</span>
       </div>
       <div style="padding:6px 10px">
-        ${gs.map(s=>{const nm=String(s.sname||s.name||s.sid).split(' ').slice(0,3).join(' ');const p=Math.round(s.pct);const ab=Math.round(s.abs)||0;const abTxt=ab>=10?` · <span style="color:${absLevel(s.abs).color}">غياب ${ab}%</span>`:'';
+        ${gs.map(s=>{const nm=fullName(s.sname||s.name||s.sid);const p=Math.round(s.pct);const ab=Math.round(s.abs)||0;const abTxt=ab>=10?` · <span style="color:${absLevel(s.abs).color}">غياب ${ab}%</span>`:'';
           return `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 6px;border-bottom:1px solid rgba(150,150,150,.08);font-size:13px">
             <span>${esc(nm)}${abTxt}</span>
             <span class="pill ${pillClass(p)}" style="font-size:11px">${p}%</span>
@@ -309,7 +309,7 @@ function showTrainerStat(kind){
   if(kind==='students'){
     const ids=[...new Set(students.map(s=>s.sid))];
     let html='<div style="font-size:13px;color:var(--muted);margin-bottom:10px">متدربوك ('+ids.length+'):</div>';
-    ids.forEach(id=>{const s=students.find(x=>x.sid===id);html+=detailRow(s.name.split(' ').slice(0,3).join(' '),'الشعبة '+s.grp);});
+    ids.forEach(id=>{const s=students.find(x=>x.sid===id);html+=detailRow(esc(fullName(s.name)),'الشعبة '+s.grp);});
     showDetail('إجمالي المتدربين','👥',html);
   }else if(kind==='current'){
     const cur=[...new Set(students.filter(s=>isActive(s.status)).map(s=>s.course))];
@@ -324,7 +324,7 @@ function showTrainerStat(kind){
   }else if(kind==='alerts'){
     const iss=students.filter(hasIssue);
     let html=iss.length?'<div style="font-size:13px;color:var(--muted);margin-bottom:10px">حالات تحتاج متابعة:</div>':'<div class="alert as"><span class="aicon">✅</span>لا توجد إشعارات</div>';
-    iss.forEach(s=>{const r=isHighAbs(s)?'غياب '+Math.round(s.abs)+'%':'درجة '+Math.round(s.pct)+'%';html+=detailRow(s.name.split(' ').slice(0,3).join(' ')+' · '+s.course,r,'var(--red)');});
+    iss.forEach(s=>{const r=isHighAbs(s)?'غياب '+Math.round(s.abs)+'%':'درجة '+Math.round(s.pct)+'%';html+=detailRow(esc(fullName(s.name))+' · '+s.course,r,'var(--red)');});
     showDetail('الإشعارات','⚠️',html);
   }
 }
@@ -1002,7 +1002,7 @@ function controlShell(bodyHtml,subtitle){
   table.cs th{background:${B.deep};color:#fff;font-weight:700}
   table.cs th.cgrp{background:${B.deep2};font-size:11px}
   /* عمود الاسم كان يبتلع كل العرض المتبقي فتضيق أعمدة الدرجات */
-  table.cs td.nm,table.cs th.nm{text-align:right;white-space:nowrap;padding-inline:8px;width:172px;max-width:172px;overflow:hidden;text-overflow:ellipsis}
+  table.cs td.nm,table.cs th.nm{text-align:right;white-space:normal;line-height:1.3;padding-inline:8px;width:172px;max-width:172px}
   table.cs .tot{font-weight:800;background:#eef3f9;color:${B.deep}}
   table.cs td.g{color:${B.red};font-weight:700}
   table.cs td.dep{background:#fdecea;color:${B.red};font-weight:800}
@@ -1629,7 +1629,7 @@ function showCourseDetail(courseName,mode){
             const p=Math.round(c.pct);
             const status=isFailed(c)?'<span style="color:var(--acc-r)">راسب بالدرجة</span>':p>=60?'<span style="color:var(--acc-g)">ناجح</span>':'<span style="color:var(--muted)">—</span>';
             return `<tr onclick="document.getElementById('courseModal').remove();setTimeout(()=>showStudentDetail('${jsq(c.sid)}'),100)" style="cursor:pointer">
-              <td>${dispName.split(' ').slice(0,3).join(' ')}</td>
+              <td>${esc(fullName(dispName))}</td>
               <td><span class="pill ${p>=60?'pg':'pr'}">${p}%</span></td>
               <td style="color:${isDeprived(c.abs)?'var(--red)':'var(--muted)'}">${Math.round(c.abs)}%</td>
               <td>${status}</td>

@@ -263,3 +263,11 @@ body.ux-nonet{padding-top:36px}body.ux-nonet .topbar{top:36px!important}
 .gtable td .btn[style*="#cf1f2f"]:hover{background:color-mix(in srgb,var(--acc-r) 20%,transparent)!important}
 @media(max-width:700px){body #mcontent .rq-stats .rq-stat{grid-column:auto!important}}
 body #mobNav .mni.active,body #mobNav .mni.active *{color:var(--acc-b)!important}
+
+/* ⑰ الاسم الكامل: يلتفّ على سطرين في الجوال بدل أن يُختصر أو يزيح الدرجات */
+.gtable table[data-stick="1"] tbody td:nth-child(1),.gtable table[data-stick="2"] tbody td:nth-child(2),.gtable table[data-stick="3"] tbody td:nth-child(3){white-space:normal!important;min-width:210px;line-height:1.65;text-wrap:balance}
+.att-name{white-space:normal!important;line-height:1.55}
+.tv-pod-name,.tv-name{white-space:normal;line-height:1.3}
+@media(max-width:860px){
+  .gtable table[data-stick="1"] tbody td:nth-child(1),.gtable table[data-stick="2"] tbody td:nth-child(2),.gtable table[data-stick="3"] tbody td:nth-child(3){min-width:138px;max-width:160px;font-size:13.5px}
+}
