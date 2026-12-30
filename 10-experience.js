@@ -364,7 +364,41 @@ function stickTables(root){
   });
 }
 
+/* ===== المظهر: ما يختاره المستخدم يظهر فوراً وعلى المنصة كلها =====
+   كانت ألوان المناسبة تتقدّم على اختياره طوال أيامها، فيضغط ولا يتغيّر شيء.
+   الآن: من اختار لوناً يراه دائماً (والتهنئة تبقى)، ومن لم يختر أو اختار
+   «تلقائي» يرى ألوان المناسبة في أيامها كما كان. */
+const myScheme=()=>{ let v=''; try{ v=LS.getItem(schemeKeyOf())||''; }catch(e){} return SCHEMES[v]?v:''; };
+const season0=window.applySeasonTheme, scheme0=window.setScheme;
+window.applySeasonTheme=function(){
+  const k=season0(), b=document.body;
+  if(myScheme()){ b.setAttribute('data-mine',''); b.removeAttribute('data-thm'); } else b.removeAttribute('data-mine');
+  return k;
+};
+window.setScheme=function(v){
+  if(v==='auto'){ try{ LS.removeItem(schemeKeyOf()); }catch(e){} loadScheme(); }
+  else scheme0(v);
+  applySeasonTheme();
+  if($('thmPickWrap'))renderThemePick();
+};
+window.themePickHTML=function(){
+  const mine=myScheme(), now=THEMES[activeThemeAuto()];
+  const card=(k,t,sw)=>{ const on=(mine||'auto')===k; return `<button type="button" class="thm-card ${on?'on':''}" onclick="setScheme('${k}')" aria-pressed="${on}">
+    <div class="tc-sw ${sw?'':'ux-sw-auto'}" ${sw?`data-sw="${k}"`:''}>${t.emo}</div>
+    <div class="tc-body"><div class="tc-name">${esc(t.name)}${on?' ✓':''}</div><div class="tc-when">${esc(t.sub)}</div></div></button>`; };
+  return `<div class="thm-pick" id="thmPickBox">${SCHEME_ORDER.map(k=>card(k,SCHEMES[k],true)).join('')}${card('auto',{name:'تلقائي',emo:'📅',sub:'يتبع مناسبات السنة'})}</div>
+    <div class="thm-occ"><div style="font-size:20px;line-height:1">${now?now.emo:'📅'}</div><div style="flex:1;min-width:0">
+      <div style="font-weight:800;font-size:13px;color:var(--text)">${now?'اليوم مناسبة '+esc(now.name):'ما فيه مناسبة اليوم'}</div>
+      <div style="font-size:12px;color:var(--muted);margin-top:2px">${now?(mine?'لونك المختار ثابت. لو تبغى ألوان المناسبة اختر «تلقائي».':'تشوف ألوان المناسبة لأنك على «تلقائي». أي لون تختاره يثبت لك.'):esc(nextOccasionText())}</div></div></div>`;
+};
+/* عند فتح المنصة بجلسة محفوظة كان المظهر يُقرأ قبل معرفة المستخدم فيضيع اختياره
+   ويرجع الأزرق في كل فتح. نقرؤه من جديد متى عُرف الحساب أو تبدّل. */
+let _schKey='';
+function syncTheme(){ const k=schemeKeyOf(); if(k===_schKey)return; _schKey=k; loadScheme(); applySeasonTheme(); }
+safe('theme',syncTheme);
+
 function enhance(){
+  safe('theme',syncTheme);
   const mc=$('mcontent'), r=roleOf(), pg=window._curPg&&window._curPg.pg; if(!mc||!r||!pg)return;
   const f=PAGES[r+'_'+pg];
   if(f&&!mc.querySelector('[data-ux-done]')&&mc.firstElementChild&&!mc.querySelector(':scope>.empty:only-child')){

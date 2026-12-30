@@ -55,4 +55,22 @@ async function student(b){
   for(const x of await p.evaluate(()=>window._mobPages.pages)){ await go(p,'S',x); const o=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth); if(o>0)ok('عرض '+x,false,o); }
   ok('كل صفحات المتدرب بلا أخطاء',!p.errs.length,p.errs); await p.context().close();
 }
-(async()=>{ const b=await chromium.launch(); try{ await Promise.all([trainer(b),admin(b),student(b)]); }finally{ await b.close(); } console.log(bad?bad+' فشل':'نجحت كلها'); process.exit(bad?1:0); })().catch(e=>{console.error(e);process.exit(1)});
+async function look(b){
+  const p=await open(b,'a'); const see=()=>p.evaluate(()=>{ const c=(s,k)=>getComputedStyle(document.querySelector(s))[k]; return {bg:c('body','backgroundColor'),act:c('.sitem.active','backgroundImage'),blue:getComputedStyle(document.body).getPropertyValue('--blue'),thm:document.body.dataset.thm||''}; });
+  const spin=await p.evaluate(()=>{ const r=document.getElementById('refreshBtn'); r.classList.add('spin'); const x=[getComputedStyle(r).animationName,getComputedStyle(r,'::before').animationName]; r.classList.remove('spin'); return x; });
+  ok('التحديث: الأيقونة تدور والمربع ثابت',spin[0]==='none'&&spin[1]==='blaSpin',spin);
+  await p.evaluate(()=>setThemeCfg({on:true,force:'newyear'})); const auto=await see(); ok('بلا اختيار: ألوان المناسبة',auto.thm==='newyear',auto);
+  await p.click('#thmPickBtn'); const seen=new Set([auto.act]), bgs=new Set([auto.bg]), low=[];
+  for(const k of await p.evaluate(()=>SCHEME_ORDER)){ await p.click(`.thm-card:has([data-sw=${k}])`);
+    for(const light of [true,false]){ await p.evaluate(l=>document.body.classList.toggle('light-mode',l),light); await p.waitForTimeout(300); const s=await see(); if(light){ seen.add(s.act); bgs.add(s.bg); }
+      low.push(...await p.evaluate(tag=>{ const cv=document.createElement('canvas').getContext('2d',{willReadFrequently:true}); const px=(...cs)=>{ cv.clearRect(0,0,1,1); cs.forEach(c=>{cv.fillStyle=c;cv.fillRect(0,0,1,1);}); return [...cv.getImageData(0,0,1,1).data].slice(0,3); };
+        const L=c=>{ const f=c.map(v=>(v/=255)<=.03928?v/12.92:((v+.055)/1.055)**2.4); return .2126*f[0]+.7152*f[1]+.0722*f[2]; }; const cr=(a,b)=>{ const [x,y]=[L(a),L(b)].sort((m,n)=>n-m); return (x+.05)/(y+.05); };
+        const t=document.createElement('i'); document.body.appendChild(t); const v=n=>{ t.style.transition='none'; t.style.color='var('+n+')'; return getComputedStyle(t).color; }; const out=[];
+        for(const f of ['--text','--muted','--acc-b'])for(const g of ['--bg','--card','--bg2','--bg3']){ const base=[v('--bg'),v(g)], r=cr(px(...base),px(...base,v(f))); if(r<4.5)out.push([tag,f,g,+r.toFixed(2)]); } t.remove(); return out; },k+(light?' نهاري':' ليلي'))); } }
+  ok('كل لون يغيّر القائمة والخلفية حتى وقت المناسبة',seen.size===7&&bgs.size===7,[seen.size,bgs.size]); ok('النصوص مقروءة في كل الألوان ليلاً ونهاراً',!low.length,low);
+  await p.click('.thm-card:has([data-sw=rose])'); const rose=await see(); await p.reload(); await p.waitForFunction(()=>window._curPg&&!document.getElementById('splash')); await p.waitForTimeout(200);
+  ok('الاختيار يبقى بعد إعادة الفتح',(await see()).act===rose.act&&/bc3a63/.test(rose.blue),[await see(),rose]);
+  await p.click('#thmPickBtn'); await p.click('.thm-card:has(.ux-sw-auto)'); ok('«تلقائي» يعيد ألوان المناسبة',(await see()).act===auto.act,await see());
+  ok('المظهر بلا أخطاء',!p.errs.length,p.errs); await p.context().close();
+}
+(async()=>{ const b=await chromium.launch(); try{ await Promise.all([trainer(b),admin(b),student(b),look(b)]); }finally{ await b.close(); } console.log(bad?bad+' فشل':'نجحت كلها'); process.exit(bad?1:0); })().catch(e=>{console.error(e);process.exit(1)});

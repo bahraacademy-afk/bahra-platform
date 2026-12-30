@@ -141,3 +141,30 @@ body:not([data-ux-page=home]):not([data-ux-page=overview]) #thmRibbon{display:no
 @media(max-width:700px){body:not(.light-mode) .rq-actions .btn-out{background:var(--card2)!important;color:var(--text)!important;border-color:var(--border)!important}}
 /* آخر بنود القائمة الجانبية كانت تحت أيقونة المساعد */
 @media(min-width:861px){.sidebar{padding-bottom:96px!important}}
+
+/* ⑭ زر التحديث: الأيقونة وحدها تدور والمربع ثابت */
+.topbar #refreshBtn.spin{animation:none;opacity:1}
+.topbar #refreshBtn.spin::before{animation:blaSpin .8s linear infinite}
+@media(prefers-reduced-motion:reduce){.topbar #refreshBtn.spin{opacity:.55}.topbar #refreshBtn.spin::before{animation:none}}
+
+/* ⑮ المظهر: --blue و--hdr-strip معرّفان في ‎:root‎ فيُحسبان بلون الهوية الأصلي
+   ولا يتبعان المظهر. نعيد تعريفهما على body فتلحق بهما الأزرار والأشرطة. */
+body[data-scheme]{--blue:var(--brand-1);--blue2:var(--brand-2)}
+body[data-scheme]:not(.light-mode){--hdr-strip:linear-gradient(135deg,color-mix(in srgb,var(--brand-deep-1) 50%,transparent),color-mix(in srgb,var(--brand-deep-2) 30%,transparent))}
+/* من اختار مظهراً بنفسه (data-mine): يعمّ اللون الخلفية والقائمة والشريط والبطاقات،
+   وتهنئة المناسبة تظهر بلونه بدل أن تغطي عليه */
+body[data-mine]{--thm-1:var(--brand-1);--thm-2:var(--brand-2);--thm-acc:var(--acc-b);--thm-ink:#fff}
+body[data-mine]:not(.light-mode){
+  --bg:color-mix(in srgb,var(--brand-deep-1) 58%,#10141c);--bg2:color-mix(in srgb,var(--brand-deep-1) 62%,#1a202b);--bg3:color-mix(in srgb,var(--brand-deep-2) 45%,#1a202b);
+  --card:color-mix(in srgb,var(--brand-deep-2) 34%,rgba(22,28,40,.86));--card2:color-mix(in srgb,var(--brand-deep-2) 40%,#1a202b);
+  --border:color-mix(in srgb,var(--acc-b) 20%,transparent);--muted:color-mix(in srgb,var(--acc-b) 28%,#a9b6c6)}
+body.light-mode[data-mine]{
+  --bg:color-mix(in srgb,var(--brand-1) 11%,#f8fafc);--bg3:color-mix(in srgb,var(--brand-1) 15%,#f2f5f9);
+  --border:color-mix(in srgb,var(--brand-1) 24%,transparent);--card2-soft:color-mix(in srgb,var(--brand-1) 7%,transparent)}
+body.light-mode[data-mine] .topbar{background:color-mix(in srgb,var(--brand-1) 20%,#fff)!important}
+body.light-mode[data-mine] .sidebar{background:color-mix(in srgb,var(--brand-1) 7%,#fff)!important}
+body.light-mode[data-mine] .mob-nav{background:color-mix(in srgb,var(--brand-1) 9%,#fff)!important}
+/* النافذة لا تعتّم الصفحة: يُرى اللون يتغيّر خلفها لحظة الاختيار */
+#thmPickModal{background:rgba(6,12,22,.2)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.ux-sw-auto{background:conic-gradient(from 45deg,#1a7abf,#12916a,#c2622a,#bc3a63,#6a46c4,#1a7abf)}
+body[data-mine] .mob-nav .mni.active{color:var(--acc-b)!important}
