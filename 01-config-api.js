@@ -1314,18 +1314,53 @@ function bootTake(tab){
 /* نداء إقلاع واحد ثم تحميل الدور من الذاكرة — يُستعمل عند استرجاع الجلسة
    والتحديث بالخلفية، فيصير التحديث رحلة واحدة بدل خمس عشرة. */
 const SESSION_ERR_RE_=/invalid_token|unauthori[sz]ed|no_token|token_expired|session_expired/i;
+/* 🔄 قراءة واحدة مشتركة. بعد كل عملية كانت الصفحة تطلب ١٥ تبويباً كلٌّ على
+   حدة، ومعها التحديث التلقائي يطلبها مرة ثانية: ثلاثون طلباً متزامناً على
+   Apps Script (حدّه ٣٠) فيتأخر بعضها ويفشل، فلا يظهر ما حُفظ ويُقال «تعذّر
+   الاتصال». الآن طلب واحد يحمل كل شيء، ومن يطلب أثناءه ينتظر نتيجته. */
+let _bootP=null, _loadedEpoch=-1, _dataVer=0, _paintVer=0, _lastSig='';
 async function bootThenLoad(opts){
+  if(!_bootP||_bootP.ep!==_sheetEpoch||_bootP.tok!==SESSION.token){
+    const o={ep:_sheetEpoch,tok:SESSION.token};
+    o.p=bootLoadCore_().finally(()=>{ if(_bootP===o)_bootP=null; });
+    _bootP=o;
+  }
+  try{ return await _bootP.p; }
+  catch(e){
+    const m=String(e&&e.message||'');
+    if((opts&&opts.requireBoot)||m==='session'||m==='stale')throw e;
+    return loadRole_();                      // الخادم بلا «boot» ⇒ تبويباً تبويباً
+  }
+}
+function loadRole_(){ return (role==='s')?loadStudent_():(role==='t')?loadTrainer_():loadAdmin_(); }
+// حمولة الدخول موجودة ⇒ منها مباشرة، وإلا فطلب واحد
+function reload_(fn){ return BOOT_SHEETS?fn():bootThenLoad(); }
+function loadStudent(){ return reload_(loadStudent_); }
+function loadTrainer(){ return reload_(loadTrainer_); }
+function loadAdmin(){ return reload_(loadAdmin_); }
+// بصمة المحمَّل: يعرف بها التحديث هل الشاشة ما زالت تعرض الأقدم
+function noteLoaded_(ep){
+  _loadedEpoch=ep; window._lastSyncAt=Date.now();
+  const s=dataSig_(); if(s!==_lastSig){ _lastSig=s; _dataVer++; }
+}
+function markPainted_(){ _paintVer=_dataVer; }
+async function bootLoadCore_(){
   let bootOk=false, bootErr='';
   const tok=SESSION.token;
   let ep=_sheetEpoch;
   try{
     // الإقلاع قد يوقظ الشيت ويقرأ تبويبات الدور كلها؛ 25 ثانية كانت تقطعه
     // ثم تبدأ الواجهة طلبات منفصلة، فيتضاعف الانتظار وتظهر رسالة التحميل العامة.
-    let d=await jsonpTo(AUTH_URL,{action:'boot',token:SESSION.token},60000);
+    const ask=()=>jsonpTo(AUTH_URL,{action:'boot',token:SESSION.token},60000);
+    let d;
+    try{ d=await ask(); }
+    catch(e){                                // انقطاع لحظي ⇒ محاولة ثانية قبل إعلان الفشل
+      if(!/network/i.test(String(e&&e.message))||SESSION.token!==tok)throw e;
+      await new Promise(r=>setTimeout(r,1200)); d=await ask();
+    }
     /* حُفظ شيء والقراءة في الطريق ⇒ الحمولة أقدم من الحفظ. نطلبها مرة ثانية
        بدل أن تعود الشاشة لحظياً إلى ما قبل الحفظ. */
-    if(d&&d.ok&&ep!==_sheetEpoch&&SESSION.token===tok)
-      d=await jsonpTo(AUTH_URL,{action:'boot',token:SESSION.token},60000);
+    if(d&&d.ok&&ep!==_sheetEpoch&&SESSION.token===tok){ ep=_sheetEpoch; d=await ask(); }
     if(SESSION.token!==tok) throw new Error('stale');       // خرج أو بدّل حسابه أثناء القراءة
     if(d&&d.ok){ setBootPayload(d); bootOk=true; }
     else bootErr=String((d&&(d.error||d.msg))||'boot-failed');
@@ -1337,8 +1372,9 @@ async function bootThenLoad(opts){
      ستقرأ من الشبكة ورقة ورقة، وغالباً تفشل كلها فتُرجع قوائم فارغة، ثم
      يحفظها saveDataSnapshot فوق النسخة الجيدة — فتبقى الشاشة فاضية حتى
      بعد رجوع الشبكة. نتوقّف هنا ونُبقي المعروض كما هو. */
-  if(!bootOk && opts && opts.requireBoot) throw new Error('boot-failed');
-  const res=await ((role==='s')?loadStudent():(role==='t')?loadTrainer():loadAdmin());
+  if(!bootOk) throw new Error('boot-failed');
+  const res=await loadRole_();
+  noteLoaded_(ep);
   window._fromSnap=false;                 // المعروض الآن من الخادم لا من نسخة الجهاز
   return res;
 }
@@ -1375,11 +1411,22 @@ function guardWrite_(params,p){
   if(!isWriteAct_(params))return p;
   const a=params.action;
   dropReadCaches_();
-  return p.then(r=>{ dropReadCaches_(); return r; }, e=>{
-    dropReadCaches_();
+  window._writeInFlight=(window._writeInFlight||0)+1;
+  const end=()=>{ window._writeInFlight=Math.max(0,(window._writeInFlight||1)-1); dropReadCaches_(); };
+  return p.then(r=>{
+    end();
+    /* ✅ كل حفظ ناجح يتبعه تحديث للشاشة — من أي زر. كان هذا لمن يحفظ عبر
+       callWrite وحدها، فالحذف والتسجيل والجدول لا يظهر أثرها إلا بتحديث يدوي. */
+    if(r&&(r.status==='ok'||r.ok===true)&&!/^(uploadFile|send|notify)/.test(a)){
+      window._dirtySync=true; scheduleAutoRefresh_(750);
+    }
+    return r;
+  }, e=>{
+    end();
     if(e&&/abort|timeout/i.test(String(e.name||'')+String(e.message||''))&&!IDEMPOTENT_.has(a)){
       _lateWrites_.set(a,Date.now()); e.noRetry=true;
-      try{ showToast('⏳ تأخّر ردّ الخادم وقد تكون العملية اكتملت — حدّث الصفحة وتأكد قبل إعادتها','w'); }catch(_){}
+      window._dirtySync=true; scheduleAutoRefresh_(1500);      // نقرأ من الخادم ليرى هل تمّت
+      try{ showToast('⏳ تأخّر ردّ الخادم وقد تكون العملية اكتملت — نحدّث البيانات الآن، تأكد قبل إعادتها','w'); }catch(_){}
     }
     throw e;
   });
@@ -1527,7 +1574,7 @@ function enterFromSnapshot(){
 /* بعد تحديث الخلفية: نُعيد رسم الصفحة التي هو عليها — كان البناء الكامل يرميه
    إلى الرئيسية ويمسح ما كتبه لو سبق التحديثَ بلمسة. */
 function afterBackgroundLoad_(){
-  window._lastSyncAt=Date.now(); window._dirtySync=false;
+  if(_loadedEpoch===_sheetEpoch)window._dirtySync=false; else if(window._dirtySync)scheduleAutoRefresh_(600);
   if(isUserEditingOrModalOpen()){ window._pendingRepaint=true; return; }
   window._pendingRepaint=false;
   try{ repaintCurrentPageQuiet(); }catch(e){ console.warn('[repaint]',e&&e.message); }
@@ -1599,6 +1646,7 @@ let WRITE_POST_OK=false;      // هل نجحت كتابةٌ واحدة عبر PO
    صفحة دخول جوجل ويسقط بسبب CORS — بينما القراءة عبر <script> تنجح لأن
    المتصفح مسجَّلٌ أصلاً، فيبدو النظام سليماً والكتابة وحدها معطَّلة. */
 function writeFailHint(e){
+  if(navigator.onLine===false)return 'جهازك غير متصل بالإنترنت — ما كتبته باقٍ على الشاشة، أعد الحفظ عند رجوع الاتصال';
   const m=String((e&&e.message)||e||'').slice(0,60);
   if(/abort|timeout/i.test(m))return 'استغرق الإرسال وقتاً أطول من المعتاد — تأكد من اتصال الإنترنت وحاول مجدداً';
   if(/fetch|network|cors|typeerror|parse|http-(30[12]|40[13])/i.test(m)){
@@ -1622,6 +1670,9 @@ function _afterWriteResult(r, opts){
   }
   return r;
 }
+function isBusyReply_(r){
+  return !!(r&&r.status==='error'&&/\block(ed|ing)?\b|\bbusy\b|مشغول|simultaneous/i.test(String(r.msg||'')+' '+String(r.hint||'')));
+}
 async function callWrite(action, payload, opts){
   opts = opts || {};
   if (opts.dry){                                // معاينة: تقرأ ولا تغيّر شيئاً ⇒ لا تحديث بعدها
@@ -1639,7 +1690,10 @@ async function callWrite(action, payload, opts){
     try{
       const hasFile = !!(body.fileData || (Array.isArray(body.records) && body.records.some(x=>x&&x.fileData)));
       const postMs = opts.postMs || (hasFile || action==='uploadFile' || action==='addRequest' ? 90000 : 45000);
-      const r = await postJSONRead(SCRIPT_URL, body, postMs);
+      const send=()=>postJSONRead(SCRIPT_URL, body, postMs);
+      let r = await send();
+      /* الخادم مشغول بحفظ شخص آخر (قفل الكتابة) ⇒ رفضٌ لم يُنفَّذ، فالإعادة آمنة */
+      for(let i=0;i<3&&isBusyReply_(r);i++){ await new Promise(x=>setTimeout(x,1500*(i+1))); r = await send(); }
       if (r){ WRITE_POST_OK=true; document.getElementById('writeWarn')?.remove(); return _afterWriteResult(r, opts); }
     }catch(e){
       lastErr = e;
@@ -1701,7 +1755,7 @@ function jsonpCallOnce(params){
   if(wr&&!IDEMPOTENT_.has(params.action)&&Date.now()-(_lateWrites_.get(params.action)||0)<5000){
     const e=new Error('timeout'); e.noRetry=true; return Promise.reject(e);
   }
-  return jsonpTo(SCRIPT_URL,params,wr?45000:15000);
+  return jsonpTo(SCRIPT_URL,params,wr?45000:25000);
 }
 // 🤖 نداء الذكاء: مهلة أطول وبلا إعادة محاولة حتى لا نستهلك الحصة مرتين
 function jsonpAi(params,ms){
@@ -1755,8 +1809,20 @@ async function withRetry(fn,tries){
 function postJSONRead(url,params,msTimeout){
   /* الشيت الكبير يكتب في أكثر من ١٢ ثانية: كانت المهلة تنتهي والخادم ما زال
      يحفظ، فيُقال «تعذّر الحفظ» ويُعاد الإرسال. */
-  if(!msTimeout)msTimeout=isWriteAct_(params)?(params.fileData?90000:45000):12000;
-  return guardWrite_(params,postJSONRead_(url,params,msTimeout));
+  if(!msTimeout)msTimeout=isWriteAct_(params)?(params.fileData?90000:45000):25000;
+  return guardWrite_(params,postRetry_(url,params,msTimeout));
+}
+/* انقطاع لحظي أو صفحة خطأ عابرة من Google ⇒ محاولة ثانية صامتة قبل أي رسالة،
+   لما تَأمن إعادته فقط: قراءة، أو كتابة تُحدِّث بالمفتاح. الدخول ورمز التحقق
+   والتسجيل الجديد لا تُعاد، والمهلة المنتهية لا تُعاد. */
+async function postRetry_(url,params,ms){
+  try{ return await postJSONRead_(url,params,ms); }
+  catch(e){
+    const a=String(params&&params.action||'');
+    if(navigator.onLine===false||/abort|timeout/i.test(e&&(e.name+' '+e.message))||!(IDEMPOTENT_.has(a)||/^get|^list|^boot$/.test(a)))throw e;
+    await new Promise(r=>setTimeout(r,1000));
+    return await postJSONRead_(url,params,ms);
+  }
 }
 async function postJSONRead_(url,params,msTimeout){
   if(hasNativeApi('nativePost'))return nativeApiCall('nativePost',params,msTimeout||12000);
@@ -1781,7 +1847,7 @@ async function postJSONRead_(url,params,msTimeout){
 // مع إعادة محاولة تلقائية لتجاوز فشل لحظي وقت الذروة.
 async function callServer(url,params){
   try{
-    return await withRetry(()=>jsonpTo(url,params),2);
+    return await withRetry(()=>jsonpTo(url,params,isWriteAct_(params)?45000:20000),2);
   }catch(e){
     // داخل HtmlService لا نرجع إلى شبكة خارجية بعد فشل القناة الداخلية.
     if(hasNativeApi())throw e;
@@ -2052,23 +2118,27 @@ function repaintCurrentPageQuiet(){
 window.repaintCurrentPageQuiet=repaintCurrentPageQuiet;
 
 async function silentRefreshCurrentView(){
-  if(_SILENT_SYNC_BUSY||REFRESH_BUSY)return;
-  if((window._writeInFlight||0)>0){ scheduleAutoRefresh_(600); return; }
+  // مشغول؟ يُؤجَّل ولا يُلغى: كان الحفظ الثاني أثناء تحديث الأول لا يظهر أبداً
+  if(_SILENT_SYNC_BUSY||REFRESH_BUSY||(window._writeInFlight||0)>0){ scheduleAutoRefresh_(600); return; }
   if(!serverReachable()||!SESSION||!SESSION.token)return;
   _SILENT_SYNC_BUSY=true;
   const btn=document.getElementById('refreshBtn');
   if(btn)btn.classList.add('spin');
-  const sig=dataSig_(), forced=!!window._dirtySync;
+  const forced=!!window._dirtySync;
   try{
-    clearSheetMemCache();
-    try{ BOOT_SHEETS=null; BOOT_AT=0; }catch(e){}
-    try{ _gradArc=null; _gradArcErr=''; }catch(e){}
-    try{ delete window._chStartMs; }catch(e){}
-    await bootThenLoad({requireBoot:true});
-    window._lastSyncAt=Date.now();
-    window._dirtySync=false;
+    // قُرئت البيانات بعد آخر حفظ فعلاً (الزر نفسه أعاد التحميل) ⇒ يكفي الرسم
+    if(!(forced&&_loadedEpoch===_sheetEpoch)){
+      clearSheetMemCache();
+      BOOT_SHEETS=null; BOOT_AT=0;
+      try{ _gradArc=null; _gradArcErr=''; }catch(e){}
+      try{ delete window._chStartMs; }catch(e){}
+      await bootThenLoad({requireBoot:true});
+    }
+    _syncFails=0;
+    if(_loadedEpoch===_sheetEpoch)window._dirtySync=false;
+    else scheduleAutoRefresh_(600);           // حُفظ شيء جديد أثناء القراءة
     try{ updateNotifBadges(); }catch(e){}
-    if(!forced&&!window._pendingRepaint&&sig===dataSig_()){
+    if(!forced&&!window._pendingRepaint&&_paintVer===_dataVer){
       // لا جديد — تبقى الصفحة كما هي
     }else if(isUserEditingOrModalOpen()){
       window._pendingRepaint=true;
@@ -2077,14 +2147,28 @@ async function silentRefreshCurrentView(){
       repaintCurrentPageQuiet();
     }
   }catch(e){
-    if(e&&e.message==='session')sessionExpired_();
-    else console.warn('[auto-sync]', e&&e.message||e);
+    const m=String(e&&e.message||e);
+    if(m==='session')sessionExpired_();
+    else if(m!=='stale'){
+      console.warn('[auto-sync]',m);
+      /* فشلت القراءة بعد حفظٍ ناجح: نعيدها بهدوء، ولا نقول «فشل الاتصال» لأن
+         الحفظ تمّ. الرسالة بعد ثلاث محاولات فقط. */
+      if(window._dirtySync){
+        const w=[4000,12000,30000][_syncFails++];
+        if(w)scheduleAutoRefresh_(w);
+        else { _syncFails=0; showToast('✅ الحفظ تمّ، لكن تعذّر تحديث العرض الآن — سيتحدّث عند رجوع الاتصال','w'); }
+      }
+    }
   }finally{
     _SILENT_SYNC_BUSY=false;
     if(btn&&!REFRESH_BUSY)btn.classList.remove('spin');
   }
 }
 
+let _syncFails=0;
+// رجع الإنترنت أو عاد للتبويب وعندنا تحديث معلّق ⇒ الآن
+window.addEventListener('online',()=>{ if(user&&(window._dirtySync||Date.now()-(window._lastSyncAt||0)>60000)){_syncFails=0;scheduleAutoRefresh_(500);} });
+document.addEventListener('visibilitychange',()=>{ if(!document.hidden&&user&&window._dirtySync){_syncFails=0;scheduleAutoRefresh_(300);} });
 function scheduleAutoRefresh_(delayMs){
   if(_AUTO_SYNC_TIMER) clearTimeout(_AUTO_SYNC_TIMER);
   _AUTO_SYNC_TIMER=setTimeout(()=>{
@@ -2106,16 +2190,16 @@ function triggerPageSyncOnNav(pg, opts, samePage){
 }
 window.triggerPageSyncOnNav=triggerPageSyncOnNav;
 
-/* إذا اكتمل التحديث أثناء فتح نافذة أو الكتابة، نعيد الرسم بهدوء فور إغلاقها */
-document.addEventListener('click',function(){
-  if(!window._pendingRepaint)return;
-  setTimeout(()=>{
-    if(window._pendingRepaint && !isUserEditingOrModalOpen()){
-      window._pendingRepaint=false;
-      repaintCurrentPageQuiet();
-    }
-  },180);
-},true);
+/* إذا اكتمل التحديث أثناء فتح نافذة أو الكتابة، نعيد الرسم بهدوء فور إغلاقها —
+   ولو أُغلقت من الكود لا بضغطة (كانت الشاشة تبقى قديمة حتى يلمسها) */
+function flushPendingRepaint_(){
+  if(window._pendingRepaint&&user&&!isUserEditingOrModalOpen()){
+    window._pendingRepaint=false;
+    repaintCurrentPageQuiet();
+  }
+}
+document.addEventListener('click',()=>{ if(window._pendingRepaint)setTimeout(flushPendingRepaint_,180); },true);
+setInterval(()=>{ if(window._pendingRepaint&&!document.hidden)flushPendingRepaint_(); },1000);
 
 async function refreshNow(){
   if(REFRESH_BUSY)return;
@@ -2625,7 +2709,7 @@ function sidEq_(a,b){
   const k=v=>String(v==null?'':v).trim().replace(/[٠-٩]/g,d=>'٠١٢٣٤٥٦٧٨٩'.indexOf(d)).replace(/\.0+$/,'');
   const x=k(a); return x!==''&&x===k(b);
 }
-async function loadStudent(){
+async function loadStudent_(){
   // ⭐ «تحضير الدروس» غير مسموح لدور الطالب على الخادم — كان يُطلب في كل دخول ويعود forbidden
   const p2=Promise.all([loadSchedule(), loadAbsenceBase(), loadRequests(), loadRubrics(), loadStaffDir(), loadNews(), loadAttachments(), loadSpecs(), loadDepExceptions()]);
   const [cr,cat]=await Promise.all([
@@ -2650,7 +2734,7 @@ async function loadStudent(){
   saveDataSnapshot();
 }
 
-async function loadTrainer(){
+async function loadTrainer_(){
   const p2=Promise.all([loadSchedule(), loadAbsenceBase(), loadRequests(), loadRubrics(), loadLessonPreps(), loadStaffDir(), loadNews(), loadAttachments(), loadCoTrainers(), loadDepExceptions(), loadSpecs()]);
   const [cr,cat]=await Promise.all([
     fetchSheet('سجل المقررات!A:L'),
@@ -2681,7 +2765,7 @@ async function loadTrainer(){
   saveDataSnapshot();
 }
 
-async function loadAdmin(){
+async function loadAdmin_(){
   const [sr,cr,cat,td,ad]=await Promise.all([
     fetchSheet('قاعدة بيانات مركزي!A:L'),
     fetchSheet('سجل المقررات!A:L'),

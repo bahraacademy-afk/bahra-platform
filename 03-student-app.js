@@ -153,7 +153,7 @@ function showSPage(pg,el,opts){
   const paint=()=>{try{
     if(!quiet)mc.style.animation='fadeIn .3s ease';
     mc.innerHTML=sPgs[pg]?sPgs[pg]():pageMissing(pg,"showSPage('home',null)");
-    renderThemeRibbon();
+    renderThemeRibbon(); markPainted_();
     if(!quiet)animCards();
     if(currentLang==='en')translateNode(mc);
     if(keepY!=null&&sc)sc.scrollTop=keepY;

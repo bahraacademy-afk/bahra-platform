@@ -26,7 +26,7 @@ function showTPage(pg,el,opts){
   const keepY=(opts&&opts.keepScroll&&sc)?sc.scrollTop:null;
   const paint=()=>{try{
     mc.innerHTML=tPgs[pg]?tPgs[pg]():pageMissing(pg,"showTPage('home',null)");
-    renderThemeRibbon();
+    renderThemeRibbon(); markPainted_();
     if(!quiet)animCards();
     if(currentLang==='en')translateNode(mc);
     if(keepY!=null&&sc)sc.scrollTop=keepY;

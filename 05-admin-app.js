@@ -44,7 +44,7 @@ function showAPage(pg,el,opts){
   const keepY=(opts&&opts.keepScroll&&sc)?sc.scrollTop:null;
   const paint=()=>{try{
     mc.innerHTML=aPgs[pg]?aPgs[pg]():pageMissing(pg,"showAPage('overview',null)");
-    renderThemeRibbon();
+    renderThemeRibbon(); markPainted_();
     if(!quiet)animCards();
     if(currentLang==='en')translateNode(mc);
     if(keepY!=null&&sc)sc.scrollTop=keepY;
@@ -1745,7 +1745,7 @@ async function applyUpdateNumbers(){
     const r=(res&&res.result)||{};
     showToast(`✅ تم تحديث ${recs.length} رقم — مركزي ${r.central||0} · سجل ${r.records||0} · غياب ${r.absence||0}`,'s');
     document.getElementById('updNumModal')?.remove();
-    await loadAdmin();
+    await loadAdmin().catch(()=>{});
     showAPage('accounts',document.getElementById('sn-accounts'));
   }catch(e){showToast('تعذّر التحديث — جرب مرة أخرى','e');}
 }
@@ -1884,7 +1884,7 @@ async function relinkRun(oldId,newId,label){
     if(!moved){showToast('⚠️ ما انتقل شي — غالباً البيانات المعروضة قديمة. حدّث الصفحة وأعد المحاولة','w');return;}
     showToast(`✅ رجعت بيانات ${String(tgt.name||'').split(' ').slice(0,2).join(' ')} — سجل ${r.records||0} · غياب ${r.absence||0} · طلبات ${r.requests||0}`,'s');
     document.getElementById('relinkModal')?.remove();
-    await loadAdmin();
+    await loadAdmin().catch(()=>{});
     showAPage('accounts',document.getElementById('sn-accounts'));
   }catch(e){showToast('تعذّر الربط — جرب مرة أخرى','e');}
 }
@@ -5377,6 +5377,7 @@ function resetAppState_(){
   dropReadCaches_();_sheetLastGood.clear();
   try{ _gradArc=null; ARCHIVE={}; }catch(e){}
   window._dirtySync=false;window._pendingRepaint=false;window._fromSnap=false;
+  _loadedEpoch=-1;_lastSig='';_syncFails=0;
   ['_curPg','_attSelDate','_attDay','_trkHalf','_reqHalf','_attSessions','_schedStu','_schedGrp','_schedSpec','_updNum'].forEach(k=>{try{delete window[k];}catch(e){}});
   document.querySelectorAll(OVERLAY_SEL_).forEach(m=>{ if(m.parentElement===document.body&&!m.closest('#loginPage')&&m.classList.contains('modal-overlay'))m.remove(); });
   const mc=document.getElementById('mcontent'); if(mc)mc.innerHTML='';
