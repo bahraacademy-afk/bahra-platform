@@ -1,4 +1,12 @@
 // ===== TRAINER APP =====
+/* مواد المدرب بلا تكرار: «دوائر الكترونية» و«دوائر إلكترونية» مادة واحدة.
+   كانت القوائم تجمع بالاسم الحرفي والمحتوى بالاسم الموحّد، فتظهر المادة
+   مرتين بنفس المتدربين — وإدخال الدرجات في إحداهما لا يُحفظ. */
+function uniqCourseNames(list){
+  const m=new Map();
+  (list||[]).forEach(s=>{const k=cnk_(s.course); if(k&&!m.has(k))m.set(k,s.course);});
+  return [...m.values()];
+}
 function buildTrainerApp(){
   const TPAGES=['home','news','community','attendance','grades','attlog','lesson','assigns','exams','students','schedule','library','requests','alerts','attachments'];
   document.getElementById('sidebar').innerHTML=navHTML('t',TPAGES);
@@ -18,7 +26,7 @@ function showTPage(pg,el,opts){
   const keepY=(opts&&opts.keepScroll&&sc)?sc.scrollTop:null;
   const paint=()=>{try{
     mc.innerHTML=tPgs[pg]?tPgs[pg]():pageMissing(pg,"showTPage('home',null)");
-    renderThemeRibbon();
+    renderThemeRibbon(); markPainted_();
     if(!quiet)animCards();
     if(currentLang==='en')translateNode(mc);
     if(keepY!=null&&sc)sc.scrollTop=keepY;
@@ -68,7 +76,10 @@ function atlDayFull(date){const m=String(date).match(/(\d{1,2})\/(\d{1,2})\/(\d{
    والرجوع للسابق باختياره من القائمة. */
 function currentHalf(){
   const live=new Map();
-  (allCourses||[]).forEach(c=>{
+  /* المدرب بياناته في students والمتدرب في courses — وallCourses للإدارة وحدها،
+     فكان «النصف الجاري» عندهما أحدثَ نصفٍ مذكور في أي مكان ولو كان مؤرشفاً. */
+  const src=(allCourses&&allCourses.length)?allCourses:(role==='t'?students:courses);
+  (src||[]).forEach(c=>{
     const h=String(c.half||'').trim(); if(!h||h==='غير محدد')return;
     if(!isActive(c.status))return;
     live.set(termKeyOf(h),h);
@@ -136,7 +147,7 @@ function reqHalfPickerHTML(onchange){
 window.reqHalf=reqHalf;window.inReqHalf=inReqHalf;
 function atlBuildSessions(scopeAll){
   const rows=(typeof absenceRows!=='undefined'&&Array.isArray(absenceRows))?absenceRows:[];
-  const gk_=g=>{const d=String(g||'').replace(/[^0-9]/g,'');return d||String(g||'').replace(/\s+/g,' ').trim();};
+  const gk_=grpKey;              // «4.0» = «4» (كان حذف النقطة يجعلها «40»)
   // ⭐ نطاق المدرب: فقط مواده هو بالاسم (+الشعبة) فقط. لا نطابق بالرمز إطلاقاً لأن الرمز
   //    قد يكون فارغاً أو مكرَّراً بين مواد مختلفة فيُظهر للمدرب مادة ليست له (مثل الإنجليزي).
   const mineCG=scopeAll?null:new Set(students.map(s=>cnk_(s.course)+'|'+gk_(s.grp)));
@@ -148,7 +159,7 @@ function atlBuildSessions(scopeAll){
     const date=atlFmtDate(r[5]), grp=String(r[4]||'').trim(), term=String(r[7]||'').trim(), status=String(r[6]||'').trim();
     const key=date+'|'+cnk_(cname)+'|'+grp+'|'+term.replace(/\s+/g,'');
     if(!sessions.has(key))sessions.set(key,{date,course:cname,code:codeR,grp,term,students:[]});
-    sessions.get(key).students.push({name:r[1]||'',sid:String(r[0]||''),code:codeR,status:status==='متأخر'?'متأخر':status==='حاضر'?'حاضر':'غائب'});
+    sessions.get(key).students.push({name:r[1]||'',sid:String(r[0]||''),code:codeR,status:status||'غير محدد'});   // «معذور» يظهر معذوراً لا غائباً
   }
   let list=[...sessions.values()];
   // 🔎 النصف المختار وحده — «أشوف غيابات هذا النصف»
@@ -267,8 +278,8 @@ function attlogCards(){
           <button class="${st.status==='حاضر'?'on-p':''}" onclick="event.stopPropagation();admAttSet(${si},${sti},'حاضر')">حاضر</button>
           <button class="${st.status==='متأخر'?'on-l':''}" onclick="event.stopPropagation();admAttSet(${si},${sti},'متأخر')">متأخر</button>
           <button class="${st.status==='غائب'?'on-a':''}" onclick="event.stopPropagation();admAttSet(${si},${sti},'غائب')">غائب</button>
-        </div><button class="atl-del" title="حذف السجل" onclick="event.stopPropagation();admAttDelOne(${si},${sti})">🗑️</button>`
-        :`<span class="pill ${st.status==='حاضر'?'pg':st.status==='متأخر'?'py':'pr'}">${esc(st.status)}</span>`;
+        </div>${['حاضر','متأخر','غائب'].includes(st.status)?'':`<span class="pill pb" style="font-size:11px">${esc(st.status)}</span>`}<button class="atl-del" title="حذف السجل" onclick="event.stopPropagation();admAttDelOne(${si},${sti})">🗑️</button>`
+        :`<span class="pill ${st.status==='حاضر'?'pg':st.status==='متأخر'?'py':st.status==='غائب'?'pr':'pb'}">${esc(st.status)}</span>`;
       return `<div class="atl-srow">${avatarHTML(st,34,'atl-avatar')}
         <div style="flex:1;min-width:0"><div style="font-size:13px;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(st.name)}</div><div style="font-size:11px;color:var(--muted)">${esc(st.sid)}</div></div>
         <div style="display:flex;align-items:center;gap:6px;flex-shrink:0">${ctrl}</div></div>`;
@@ -470,7 +481,7 @@ function lessonCard(lp,showTrainer,canDelete){
 /* 🚫 أُزيلت lpNextWeekStart: ما عاد النموذج يسأل عن بداية أسبوع. */
 // شعب المادة المختارة فقط — لا تخلط شعب بقية المواد في تحضير المدرب.
 function myTaughtGroupsForCourse(material){
-  const nrm=s=>String(s||'').replace(/\s+/g,' ').trim();
+  const nrm=cnk_;
   const target=nrm(material), me=meName(), set=new Set();
   (students||[]).filter(s=>isActive(s.status)&&nrm(s.course)===target).forEach(s=>{if(s.grp)set.add(String(s.grp));});
   for(const g in (schedule||{}))for(const sl in (schedule[g]||{})){
@@ -825,22 +836,9 @@ const tPgs={
   requests:()=>requestsDashboardHTML(),
   schedule:()=>{
     // جدول المدرب: نجمع كل حصصه من كل الشعب — مع دمج الشعب المشتركة
-    const tSched={};
-    for(const grp in schedule){
-      for(const slot in schedule[grp]){
-        const c=schedule[grp][slot];
-        const nrm=s=>n0(s).replace(/\s+/g,' ').trim();
-        if(nrm(c.trainer)===nrm(user.name)){
-          // إذا فيه حصة بنفس الوقت ونفس المادة، نجمع الشعب
-          if(tSched[slot]&&nrm(tSched[slot].course)===nrm(c.course)){
-            tSched[slot].grps.push(grp);
-            if(c.room&&!tSched[slot].rooms.includes(c.room))tSched[slot].rooms.push(c.room);
-          }else{
-            tSched[slot]={course:c.course,grps:[grp],rooms:c.room?[c.room]:[]};
-          }
-        }
-      }
-    }
+    //    (يقرأ الخلايا متعددة المدربين «أحمد + سالم» أيضاً)
+    const _all=buildTrainerSchedules(), _me=meName();
+    const tSched=_all[Object.keys(_all).find(n=>nrmName(n)===_me)]||{};
     const has=Object.keys(tSched).length>0;
     const usedDays=DAYS.filter(d=>Object.keys(tSched).some(s=>s.startsWith(d+'|')));
     const days=usedDays.length?usedDays:DAYS;
@@ -849,8 +847,8 @@ const tPgs={
     const cell=(day,p)=>{
       const c=tSched[day+'|'+p];
       if(!c)return '<td class="sch-cell"><span class="sch-empty">—</span></td>';
-      const grpLabel=c.grps.length>1?`الشعب ${c.grps.sort().join(' و ')}`:`الشعبة ${c.grps[0]}`;
-      const roomLabel=c.rooms.join(' / ');
+      const grpLabel=esc(schGrpsLabel(c.grps));
+      const roomLabel=esc(c.rooms.join(' / '));
       return `<td class="sch-cell filled"><div class="sch-item-v"><div class="sch-course">${esc(c.course)}</div><div class="sch-trainer">${grpLabel}</div>${roomLabel?`<div class="sch-room-tag">${roomLabel}</div>`:''}</div></td>`;
     };
     const bAfter=breakAfterPeriod();
@@ -862,11 +860,8 @@ const tPgs={
       const c=cell(d,p);
       return (p===bAfter&&bAfter>=0&&bAfter<P-1)?c+`<td style="background:rgba(201,162,39,.15);text-align:center;color:var(--gold)">☕</td>`:c;
     }).join('');
-    // هل المدرب عنده حصص في الجدول العام؟ (لو لا، يعني ما عنده مواد مسندة)
-    const teachesAny=Object.values(schedule).some(g=>Object.values(g).some(c=>{
-      const nrm=s=>n0(s).replace(/\s+/g,' ').trim();
-      return nrm(c.trainer)===nrm(user.name);
-    }));
+    // عنده مواد حالية لكنها لم تُجدول بعد، أو لا مواد له أصلاً
+    const teachesAny=students.some(s=>isActive(s.status)&&!isCoopTraining(s.code));
     const emptyMsg=teachesAny
       ? '<div class="empty"><div class="empty-icon">📅</div><div>لم يُعتمد الجدول بعد</div><div style="font-size:12px;color:var(--muted);margin-top:8px">سيظهر جدولك هنا عند اعتماده من الإدارة</div></div>'
       : '<div class="empty"><div class="empty-icon">📭</div><div>ما عندك جدول حالياً</div><div style="font-size:12px;color:var(--muted);margin-top:8px">لأنه ما عندك مواد مسندة في الجدول · راجع الإدارة لو تتوقع غير ذلك</div></div>';
@@ -880,7 +875,7 @@ const tPgs={
     </table></div>`:emptyMsg}`;
   },
   home:()=>{
-    const crs=[...new Set(students.map(s=>s.course))];
+    const crs=uniqCourseNames(students);
     const avg=avgScoredNum(students);
     const warns=students.filter(hasIssue).length;
     // تحديد حالة المقرر: حالي إذا فيه ولو متدرب واحد حالته "حالي"
@@ -891,11 +886,11 @@ const tPgs={
     const currentCrs=crs.filter(c=>courseStatus(c)==='حالي');
     const pastCrs=crs.filter(c=>courseStatus(c)!=='حالي');
     const courseCard=(course,faded)=>{
-      const ss=uniqStudents(students.filter(s=>s.course===course));
+      const ss=uniqStudents(students.filter(s=>sameCourse(s.course,course)));
       const a=avgScoredNum(ss);
       const grpCount=new Set(ss.map(s=>s.grp)).size;
       return `<div class="ccard ${faded?'cc-b':'cc-g'}" onclick="showTrainerCourseDetail('${jsq(course)}')" style="cursor:pointer${faded?';opacity:.6':''}">
-        <div class="cc-top"><div><div class="cc-name">${course}</div><div class="cc-meta">${ss.length} متدرب · ${grpCount>1?grpCount+' شعب · ':''}${ss[0]?.code||''}</div></div><span class="pill ${pillClass(a)}">${a}%</span></div>
+        <div class="cc-top"><div><div class="cc-name">${esc(course)}</div><div class="cc-meta">${ss.length} متدرب · ${grpCount>1?grpCount+' شعب · ':''}${esc(ss[0]?.code||'')}</div></div><span class="pill ${pillClass(a)}">${a}%</span></div>
         <div class="prog"><div class="pfill ${faded?'pf-b':'pf-g'}" style="width:${a}%"></div></div>
         ${(!faded)?`<div class="ctl-row" style="margin:10px 0 0" onclick="event.stopPropagation()">
           ${(function(){const u=courseLink(ss[0]&&ss[0].code);
@@ -922,24 +917,24 @@ const tPgs={
   },
   students:()=>{
     const view=window._clsView||'current';
-    const curCrs=[...new Set(students.filter(s=>isActive(s.status)).map(s=>s.course))].length;
-    const oldCrs=[...new Set(students.filter(s=>!isActive(s.status)).map(s=>s.course))].length;
+    const curCrs=uniqCourseNames(students.filter(s=>isActive(s.status))).length;
+    const oldCrs=uniqCourseNames(students.filter(s=>!isActive(s.status))).length;
     const tbtn=(id,lbl,n)=>`<button class="tterm ${view===id?'active':''}" onclick="window._clsView='${jsq(id)}';showTPage('students',document.getElementById('sn-students'))" style="padding:9px 16px;border-radius:10px;border:1px solid var(--border);cursor:pointer;font-family:inherit;font-size:13px;font-weight:700;background:${view===id?'linear-gradient(135deg,var(--brand-1),var(--brand-2))':'var(--card2,rgba(255,255,255,.04))'};color:${view===id?'#fff':'var(--text)'}">${lbl} (${n})</button>`;
     const tabs=`<div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">${tbtn('current','🟢 الحالية',curCrs)}${tbtn('archived','🗄️ السابقة (المؤرشفة)',oldCrs)}</div>`;
     const isArch=view==='archived';
     const pool=students.filter(s=>isArch?!isActive(s.status):isActive(s.status));
-    const crs=[...new Set(pool.map(s=>s.course))];
+    const crs=uniqCourseNames(pool);
     if(!crs.length)
       return `<div class="stitle">قوائم الفصول</div>${tabs}<div class="empty"><div class="empty-icon">📭</div>${isArch?'ما فيه فصول سابقة مؤرشفة':'ما فيه فصول حالية'}</div>`;
     const body=crs.map(course=>{
-      const ss=uniqStudents(pool.filter(s=>s.course===course));
+      const ss=uniqStudents(pool.filter(s=>sameCourse(s.course,course)));
       const term=ss[0]&&ss[0].half&&ss[0].half!=='غير محدد'?ss[0].half:'';
       return `<div style="margin-bottom:24px">
         <div style="font-size:14px;font-weight:700;margin-bottom:10px;color:var(--acc-b)">📚 ${esc(course)} <span style="color:var(--muted);font-weight:400">(${ss.length} متدرب)</span>${term?` <span class="pill ${isArch?'py':'pg'}" style="font-size:11px">${esc(fmtTerm(term))}</span>`:''}${isArch?' <span class="pill" style="font-size:11px;background:rgba(150,150,150,.15);color:var(--muted);border:1px solid rgba(150,150,150,.25)">مؤرشف</span>':''}</div>
         <div class="gtable"><table>
           <thead><tr><th>الرقم</th><th>الاسم</th><th>الشعبة</th><th>الإنجاز</th><th>الغياب</th></tr></thead>
           <tbody>${ss.map(s=>`<tr>
-            <td style="color:var(--muted)">${s.sid}</td><td>${esc(s.name)}</td><td>${esc(s.grp)}</td>
+            <td style="color:var(--muted)">${esc(s.sid)}</td><td>${esc(s.name)}</td><td>${esc(s.grp)}</td>
             <td><span class="pill ${pillClass(Math.round(s.pct))}">${Math.round(s.pct)}%</span></td>
             <td style="color:${absLevel(s.abs).color}" title="${absLevel(s.abs).label}">${Math.round(s.abs)}%</td>
           </tr>`).join('')}</tbody>
@@ -959,10 +954,11 @@ const tPgs={
     const dayLabel=today.toLocaleDateString('ar-EG',{weekday:'long'});
     const pad=n=>String(n).padStart(2,'0');
     const inputVal=today.getFullYear()+'-'+pad(today.getMonth()+1)+'-'+pad(today.getDate());
-    const isToday=!selVal;
+    window._attDay=inputVal;                 // العلامات تخصّ هذا التاريخ وحده
+    const isToday=inputVal===todayISO();
     const dateBar=`<div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px;padding:12px 14px;background:var(--card2,rgba(255,255,255,.04));border:1px solid var(--border);border-radius:12px">
       <span style="font-weight:700">📅 تاريخ التحضير:</span>
-      <input type="date" aria-label="تاريخ التحضير" title="تاريخ التحضير" value="${inputVal}" onchange="window._attSelDate=this.value;showTPage('attendance',null)" style="padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card,rgba(255,255,255,.03));color:var(--text);font-family:inherit;font-size:14px;color-scheme:light dark">
+      <input type="date" aria-label="تاريخ التحضير" title="تاريخ التحضير" value="${inputVal}" max="${todayISO()}" onchange="attPickDate(this.value)" style="padding:9px 12px;border-radius:10px;border:1px solid var(--border);background:var(--card,rgba(255,255,255,.03));color:var(--text);font-family:inherit;font-size:14px;color-scheme:light dark">
       <span class="pill ${isToday?'pg':'py'}">${isToday?'اليوم':'تاريخ سابق'} · ${dayLabel}</span>
       ${!isToday?`<button class="btn btn-sm btn-out" onclick="window._attSelDate='';showTPage('attendance',null)">↩︎ رجوع لليوم</button>`:''}
     </div>`;
@@ -1058,12 +1054,12 @@ const tPgs={
           <div style="font-size:14px;font-weight:700;color:var(--acc-b)">📚 ${esc(course)} <span style="font-size:11px;color:var(--muted);font-weight:400">(${ssDedup.length} متدرب)</span>${_shared?`<span class="pill py" style="font-size:10.5px;margin-inline-start:7px" title="التحضير لك حسب الجدول · صاحب المادة في سجل المقررات: ${escAttr(_owners.join('، '))} — الدرجات عنده">🤝 مُشارِك في التحضير · صاحبها ${esc(_owners[0])}</span>`:''}</div>
           ${ssDedup.some(s=>attMarks[amKey(course,s.sid)])?`<span style="font-size:11px;background:#ffd700;padding:3px 8px;border-radius:4px;color:#000;font-weight:700">⚠️ ${ssDedup.filter(s=>attMarks[amKey(course,s.sid)]).length} علامة معلقة</span>`:''}
         </div>
-        <div style="font-size:11px;color:var(--muted);margin-bottom:12px">${totalDays?`📊 ${dpw} يوم/أسبوع × ${WEEKS_PER_HALF} أسابيع = <strong>${totalDays} يوم</strong> إجمالي · تنبيه الغياب المرتفع عند ${Math.ceil(totalDays*0.25*2)/2} أيام (25%) — بلا حرمان`:`ℹ️ المادة غير مجدولة بالكامل — تُحسب النسبة من الحصص المسجلة فعلاً، والغياب للتنبيه فقط`}</div>
+        <div style="font-size:11px;color:var(--muted);margin-bottom:12px">${totalDays?`📊 ${dpw} يوم/أسبوع × ${WEEKS_PER_HALF} أسابيع = <strong>${totalDays} يوم</strong> إجمالي · تنبيه الغياب المرتفع عند ${Math.ceil(totalDays*(ACAD_CFG.absDeprive||25)/100*2)/2} أيام (${ACAD_CFG.absDeprive||25}%) — بلا حرمان`:`ℹ️ المادة غير مجدولة بالكامل — تُحسب النسبة من الحصص المسجلة فعلاً، والغياب للتنبيه فقط`}</div>
         ${missHTML}
         <div class="att-grid">
           ${ssDedup.map(s=>{const mk=attMarks[amKey(course,s.sid)];const idb=amId(course,s.sid);return `<div class="att-card">
             <div class="att-name">${esc(s.name.split(' ').slice(0,3).join(' '))}</div>
-            <div class="att-id">${s.sid} · شعبة ${esc(String(s.grp||'').replace(/\.0$/,''))} · غياب حالي <span style="color:${absLevel(s.abs).color}" title="${escAttr(absFrac(s)||'')}">${Math.round(s.abs)}%</span>${(()=>{const f=absFrac(s);return f?` <span style="opacity:.62">(${esc(f)})</span>`:'';})()}</div>
+            <div class="att-id">${esc(s.sid)} · شعبة ${esc(String(s.grp||'').replace(/\.0$/,''))} · غياب حالي <span style="color:${absLevel(s.abs).color}" title="${escAttr(absFrac(s)||'')}">${Math.round(s.abs)}%</span>${(()=>{const f=absFrac(s);return f?` <span style="opacity:.62">(${esc(f)})</span>`:'';})()}</div>
             <div class="att-marks">
               <button class="amk amk-p${mk==='present'?' on':''}" id="${idb}-present" onclick="setMark('${jsq(course)}','${jsq(s.sid)}','present')">✓ حاضر</button>
               <button class="amk amk-l${mk==='late'?' on':''}" id="${idb}-late" onclick="setMark('${jsq(course)}','${jsq(s.sid)}','late')">⏰ متأخر</button>
@@ -1080,8 +1076,7 @@ const tPgs={
     }).join('')}`;
   },
   grades:()=>{
-    const allCrs=[...new Set(students.map(s=>s.course))];
-    const crs=allCrs.filter(c=>students.filter(s=>s.course===c).some(s=>isActive(s.status)));
+    const crs=uniqCourseNames(students.filter(s=>isActive(s.status)));
     return `
     <div class="stitle">رصد الدرجات والتقييم</div>
     <div class="alert ab"><span class="aicon">📝</span>رصد درجات <strong style="margin:0 4px">المقررات الحالية</strong> فقط</div>
@@ -1089,6 +1084,7 @@ const tPgs={
       const ss=students.filter(s=>sameCourse(s.course,course)&&isActive(s.status));
       if(!ss.length)return '';
       const code=ss[0]?.code||'';
+      const multiGrp=new Set(ss.map(s=>grpKey(s.grp))).size>1;
       const rub=rubricFor(code);
       const rubTotal=rub.reduce((a,x)=>a+x.max,0);
       const cid='rb_'+cidOf(code);
@@ -1101,7 +1097,7 @@ const tPgs={
         : '<th>تقييم المدرب<br><small>/100</small></th>';
       return `<div class="grade-sec">
         <div class="sec-head">
-          <div class="sec-title" style="color:var(--acc-b)">📚 ${course}${rub.length?` <span style="font-size:11px;color:var(--muted)">(${rub.length} بنود · مجموع ${rubTotal}/100)</span>`:''}${ro?`<span class="pill py" style="font-size:10.5px;margin-inline-start:7px">🤝 مُشارِك في التحضير</span>`:''}</div>
+          <div class="sec-title" style="color:var(--acc-b)">📚 ${esc(course)}${rub.length?` <span style="font-size:11px;color:var(--muted)">(${rub.length} بنود · مجموع ${rubTotal}/100)</span>`:''}${ro?`<span class="pill py" style="font-size:10.5px;margin-inline-start:7px">🤝 مُشارِك في التحضير</span>`:''}</div>
           ${ro?'':`<button class="btn btn-out btn-sm" onclick='openRubricSetup("${jsq(code)}","${jsq(course)}")'>⚙️ إعداد بنود الدرجات</button>`}
         </div>
         ${ro?`<div class="alert aw ro-note" style="margin-bottom:8px"><span class="aicon">🤝</span><div>أنت <strong>مُشارِك في تحضير</strong> هذه المادة حسب الجدول — تحضّرها وتتابع درجاتها، والرصد عند صاحبها <strong>${esc(prt.owner)}</strong>.<div style="font-size:11.5px;color:var(--muted);margin-top:3px">لو لازم ترصد أنت: الإدارة تسجّل المادة باسمك في «سجل المقررات»، أو تصدر لك تكليفاً بنطاق «درجات».</div></div></div>`:''}
@@ -1117,11 +1113,11 @@ const tPgs={
                 return `<td><input class="grade-input rbin ${cid}" data-key="${esc(sk)}" data-cat="${esc(String(r.cat))}" data-max="${r.max}" type="number" min="0" max="${r.max}" placeholder="/${r.max}" ${ro?'disabled':''}${ro?' title="الرصد عند صاحب المادة"':''} value="${val}" oninput="rbSum('${jsq(cid)}','${jsq(sk)}')"></td>`;
               }).join('')+`<td><b class="rbtot" id="tot-${cid}-${esc(sk)}" style="color:var(--acc-g)">${rbInitTotal(s.key,code,rub,s.half||s.term)}</b></td>`;
             }else{
-              cells=`<td><input class="grade-input" type="number" min="0" max="100" placeholder="0-100" ${ro?'disabled title="الرصد عند صاحب المادة"':''} value="${ro?(s.pct>0?s.pct:''):(gradesData[s.key]||'')}" onchange="gradesData['${jsq(sk)}']=this.value"></td>`;
+              cells=`<td><input class="grade-input" type="number" min="0" max="100" placeholder="0-100" ${ro?'disabled title="الرصد عند صاحب المادة"':''} value="${esc(!ro&&gradesData[sk]!==undefined?gradesData[sk]:(s.pct>0?s.pct:''))}" oninput="gradesData['${jsq(sk)}']=this.value"></td>`;
             }
             return `<tr>
-              <td>${esc(s.name.split(' ').slice(0,3).join(' '))}</td>
-              <td style="color:${absLevel(s.abs).color}">${Math.round((parseFloat(s.abs)||0)*10)/10}%${(parseFloat(s.abs)||0)>=25?' <span style="font-size:10px" title="غياب مرتفع للتنبيه فقط">⚠️</span>':''}</td>
+              <td>${esc(s.name.split(' ').slice(0,3).join(' '))}${multiGrp?` <span style="font-size:10.5px;color:var(--muted)">· شعبة ${esc(grpKey(s.grp))}</span>`:''}</td>
+              <td style="color:${absLevel(s.abs).color}">${Math.round((parseFloat(s.abs)||0)*10)/10}%${isDeprived(s.abs)?' <span style="font-size:10px" title="غياب مرتفع للتنبيه فقط">⚠️</span>':''}</td>
               ${cells}
             </tr>`;
           }).join('')}</tbody>
@@ -1129,7 +1125,7 @@ const tPgs={
         </div>
         <div class="sec-foot">${ro
           ? `<button class="btn btn-out" onclick="showTPage('attendance',document.getElementById('sn-attendance'))">✅ اذهب لتحضير ${esc(course)}</button>`
-          : `<button class="btn btn-g" onclick="${rub.length?`saveDetailGrades('${jsq(code)}','${jsq(course)}')`:`saveGrades('${jsq(course)}')`}">💾 حفظ درجات ${course}</button>`}</div>
+          : `<button class="btn btn-g" onclick="${rub.length?`saveDetailGrades('${jsq(code)}','${jsq(course)}')`:`saveGrades('${jsq(course)}')`}">💾 حفظ درجات ${esc(course)}</button>`}</div>
       </div>`;
       /* ⬆️ كان الوسم مفتوحاً: كل مادة تتعشّش داخل التي قبلها، فتتداخل الحدود
          وتتدرّج البطاقات كالسلّم (19px ونقص 38px عرضاً لكل مادة). */
@@ -1168,9 +1164,9 @@ const tPgs={
   attachments:()=>`
     <div class="stitle">رفع المرفقات للمتدربين</div>
     <div class="alert ab"><span class="aicon">📎</span>ارفع المواد العلمية والملفات لكل مقرر</div>
-    ${[...new Set(students.map(s=>s.course))].map(course=>`
+    ${uniqCourseNames(students).map(course=>`
     <div class="ccard cc-b" style="margin-bottom:14px">
-      <div class="cc-name" style="margin-bottom:12px">📚 ${course}</div>
+      <div class="cc-name" style="margin-bottom:12px">📚 ${esc(course)}</div>
       <div class="upload-zone" id="uz-${domId(course)}" onclick="triggerUpload('${jsq(course)}')" ondragover="this.classList.add('drag');event.preventDefault()" ondragleave="this.classList.remove('drag')" ondrop="handleDrop(event,'${jsq(course)}')">
         📂 اضغط أو اسحب الملفات هنا للرفع
       </div>
@@ -1181,26 +1177,18 @@ const tPgs={
     </div>`).join('')||'<div class="empty">لا توجد مقررات</div>'}`
 };
 
-// عند إدخال ساعات الغياب: احسب النسبة وحدّثها فورياً
-function onAbsHours(sid,code,val){
-  if(!attendanceData[sid])attendanceData[sid]={};
-  attendanceData[sid].hours=val;
-  attendanceData[sid].code=code;
-  const hours=parseFloat(val)||0;
-  const pct=absHoursToPct(hours,code);
-  const lv=absLevel(pct);
-  const el=document.getElementById('ap-'+sid);
-  if(el){
-    el.style.color=lv.color;
-    el.textContent=val!==''?`${pct}% · ${lv.label}`:'';
-  }
-}
-
 // ===== تسجيل الحضور (حاضر/متأخر/غائب) =====
 let attMarks={};
-let attCurrentCourse=null; // تتبّع المادة الحالية لتجنب التضارب
 // ⭐ مفتاح العلامة لكل (مادة + طالب) — يمنع أن يغيب الطالب على اليوم كامل بدل المادة الواحدة
-const amKey=(course,sid)=>cnk_(course)+'::'+String(sid);
+/* والتاريخ جزء من المفتاح: كانت علامات اليوم تبقى ظاهرة عند فتح تاريخ آخر،
+   فيُحفظ غياب الأحد على الاثنين. */
+const amPre=course=>(window._attDay||todayISO())+'@'+cnk_(course)+'::';
+const amKey=(course,sid)=>amPre(course)+String(sid);
+function attPickDate(v){
+  if(v&&v>todayISO()){showToast('لا يمكن التحضير لتاريخ لم يأتِ بعد','w');v='';}
+  window._attSelDate=(v===todayISO())?'':v;
+  showTPage('attendance',null);
+}
 const amId=(course,sid)=>('mk-'+cnk_(course)+'-'+String(sid)).replace(/[^\w؀-ۿ-]/g,'_');
 function setMark(course,sid,mark){
   attMarks[amKey(course,sid)]=mark;
@@ -1235,7 +1223,7 @@ function markAll(course,mark,code){
 }
 // مسح علامات مادة واحدة فقط (لا يمس علامات المواد الأخرى المعلّقة)
 function clearMarks(course){
-  const pre=cnk_(course)+'::';
+  const pre=amPre(course);
   Object.keys(attMarks).forEach(k=>{if(k.indexOf(pre)===0)delete attMarks[k];});
   showTPage('attendance',null);
 }
@@ -1264,66 +1252,6 @@ function attErrMsg(msg,hint){
   };
   return hint||known[m]||m||'خطأ غير معروف من الخادم';
 }
-// حفظ حضور اليوم: غائب=حصة كاملة، متأخر=نصف حصة (تأخيرين=غياب)
-async function saveSession(course,code,sessionHrs){
-  let total=courseTotalHours(code);
-  // لو المادة مالها ساعات في قاعدة المقررات: نستخدم تقدير افتراضي
-  // (افتراض 4 ساعات أسبوعية × عدد الأسابيع) عشان الغياب يُحسب ولا يتوقف
-  if(!total){
-    total=(4)*(typeof WEEKS_PER_HALF!=='undefined'?WEEKS_PER_HALF:8);
-    showToast('⚠️ المادة مالها ساعات بالقاعدة — استُخدم تقدير افتراضي','w');
-  }
-  // كل سجلات الطلاب الحاليين بهذه المادة (تشمل الشعب المتعددة)
-  const allRecs=uniqStudents(attCourseStudents(course,code,true));
-  // العلامة لكل طالب موحّد (بمفتاح الرقم الأكاديمي)
-  const markByKey={};
-  allRecs.forEach(s=>{const mk=attMarks[s.sid];if(mk)markByKey[sidKey(s)]=mk;});
-  const records=[];
-  let marked=0, absC=0, lateC=0;
-  const counted=new Set(); // إحصاء كل طالب مرة واحدة بالعدّاد
-  allRecs.forEach(s=>{
-    const k=sidKey(s);
-    const mk=markByKey[k];
-    if(!mk)return;
-    if(!counted.has(k)){counted.add(k);marked++;if(mk==='absent')absC++;else if(mk==='late')lateC++;}
-    let add=0;
-    if(mk==='absent')add=sessionHrs;
-    else if(mk==='late')add=sessionHrs/2;
-    if(add>0){
-      const curHrs=(parseFloat(s.abs)||0)/100*total;
-      const newPct=Math.min(Math.round((curHrs+add)/total*1000)/10,100);
-      s.abs=newPct;
-      // حفظ في كل سجل للطالب بهذه المادة (شعب متعددة → كلها تتحدّث)
-      records.push({key:s.key,sid:s.sid,code:s.code,grp:s.grp,absence:newPct});
-    }
-  });
-  if(!marked){showToast('سجّل حضور المتدربين أولاً','w');return;}
-  showToast('جاري حفظ الحضور...','i');
-  try{
-    if(records.length){
-      // إرسال عبر JSONP عشان نقرأ الرد ونعرف كم سجل تحدّث فعلياً
-      const res=await callWrite('saveAttendance',{records});
-      // فحص حالة الرد أولاً: لو رفض الخادم نعرض السبب الحقيقي بدل نجاح وهمي
-      if(res && res.status && res.status!=='ok'){
-        showToast('❌ الخادم رفض الحفظ: '+attErrMsg(res.msg,res.hint),'e');
-        return;
-      }
-      const upd=(res&&typeof res.updated!=='undefined')?res.updated:null;
-      if(upd!==null && upd===0){
-        // ما تحدّث ولا سجل → المفتاح/الرقم ما تطابق بالشيت
-        showToast('⚠️ ما تحدّث أي سجل بالشيت — تأكد من بيانات الطلاب','e');
-        return;
-      }
-      showToast(`✅ تم حفظ الحضور — ${absC} غياب · ${lateC} تأخير`+(upd!==null?` (${upd} سجل)`:''),'s');
-    }else{
-      showToast(`✅ تم حفظ الحضور — ${absC} غياب · ${lateC} تأخير`,'s');
-    }
-    attMarks={}; // مسح الحضور بعد الحفظ الناجح
-    attCurrentCourse=null;
-    showTPage('attendance',null);
-  }catch(e){showToast('تعذر الحفظ — جرب مرة أخرى','e');}
-}
-
 // ===== حفظ الغياب الجديد (بالأيام · مربوط بالجدول) =====
 async function saveSessionV2(course,code,grp,dateStr){
   if(!courseTotalDays(course,grp,'',true))
@@ -1359,37 +1287,13 @@ async function saveSessionV2(course,code,grp,dateStr){
     recomputeAbsPct();
     showToast(`✅ تم حفظ غياب ${dateStr} — ${absC} غياب · ${lateC} تأخير`,'s');
     // ⭐ نمسح علامات هذه المادة فقط — تبقى علامات المواد الأخرى المعلّقة كما هي
-    const pre=cnk_(course)+'::';
+    const pre=amPre(course);
     Object.keys(attMarks).forEach(k=>{if(k.indexOf(pre)===0)delete attMarks[k];});
-    attCurrentCourse=null;
     // أعيدت قراءة قاعدة الغياب وحساب النسبة منها، فالعرض لا يضاعف غياب اليوم.
     showTPage('attendance',null);
     // إعادة تحميل صامتة لمزامنة أي تغييرات أخرى
     setTimeout(()=>{if(typeof loadTrainer==='function')loadTrainer().catch(()=>{});},3000);
   }catch(e){showToast('تعذر الحفظ — جرب مرة أخرى','e');}
-}
-
-async function saveAttendance(course){
-  const ss=students.filter(s=>sameCourse(s.course,course));
-  const records=[];
-  ss.forEach(s=>{
-    const d=attendanceData[s.sid];
-    if(d&&d.hours!==''&&d.hours!=null){
-      const hours=parseFloat(d.hours)||0;
-      const absence=absHoursToPct(hours,s.code); // النسبة المحسوبة
-      records.push({key:s.key,sid:s.sid,code:s.code,course:s.course,grp:s.grp,term:s.term,absence});  // ⭐ بدون code/grp كان الخادم يقع على صف خاطئ لو الطالب مسجّل بنفس المادة في شعبتين
-    }
-  });
-  if(!records.length){showToast('لم تُدخل أي ساعات غياب','w');return}
-  showToast('جاري الحفظ...','i');
-  try{
-    const r=await callWrite('saveAttendance',{records});
-    if(r&&r.status==='ok') showToast('✅ تم حفظ الحضور في الشيت','s');
-    else showToast('❌ الخادم رفض الحفظ: '+attErrMsg((r&&(r.hint||r.msg))||''),'e');
-  }catch(e){
-    const em=String(e&&e.message||'');
-    showToast(em?'❌ تعذر حفظ الحضور: '+attErrMsg(em):'تعذر الحفظ — جرب مرة أخرى','e');
-  }
 }
 
 // ===== نظام بنود الدرجات التفصيلية =====
@@ -1399,10 +1303,12 @@ function rbInitTotal(key,code,rub,term){
   rub.forEach(r=>{const v=detailGrade(key,code,r.cat,term);if(v!==''){sum+=parseFloat(v)||0;any=true;}});
   return any?Math.round(sum*10)/10:'—';
 }
+// خانات متدرب واحد — بالمقارنة لا بمُحدِّد CSS، فالمفتاح قد يحوي رموزاً تكسره
+function rbInputs(cid,sk){return [...document.getElementsByClassName(cid)].filter(i=>i.dataset.key===String(sk));}
 // إعادة حساب مجموع صف طالب عند الإدخال
 function rbSum(cid,sk){
   let sum=0,any=false;
-  document.querySelectorAll('.'+cid+'[data-key="'+sk+'"]').forEach(inp=>{
+  rbInputs(cid,sk).forEach(inp=>{
     const max=parseFloat(inp.dataset.max)||0;
     let v=parseFloat(inp.value);
     if(!isNaN(v)){if(v>max){v=max;inp.value=max;}if(v<0){v=0;inp.value=0;}sum+=v;any=true;}
@@ -1482,30 +1388,43 @@ async function saveDetailGrades(code,course){
   if(!guardOwnerWrite(ss,course))return;
   const rub=rubricFor(code);
   const cid='rb_'+cidOf(code);
-  const details=[],totals=[];
+  /* دفعة لكل (شعبة × نصف): كان الطلب يحمل شعبة أول متدرب ونصفه للجميع،
+     فتُحفظ بنود الشعبة الثانية تحت شعبة غيرها. */
+  const parts=new Map(), totalOf=new Map(); let nDet=0;
   ss.forEach(s=>{
-    const sk=String(s.key);
-    let sum=0,any=false;
+    const row=rbInputs(cid,s.key);
+    const term=String(s.half||s.term||'').trim(), pk=grpKey(s.grp)+'|'+termKeyOf(term);
+    let sum=0,any=false; const det=[];
     rub.forEach(r=>{
-      const inp=document.querySelector('.'+cid+'[data-key="'+sk+'"][data-cat="'+CSS.escape(String(r.cat))+'"]');
+      const inp=row.find(i=>i.dataset.cat===String(r.cat));
       const v=inp?inp.value:'';
-      if(v!==''&&v!=null){const g=parseFloat(v)||0;details.push({key:s.key,cat:r.cat,grade:g});sum+=g;any=true;}
+      if(v!==''&&v!=null){const g=parseFloat(v)||0;det.push({key:s.key,cat:r.cat,grade:g});sum+=g;any=true;}
     });
-    if(any)totals.push({key:s.key,sid:s.sid,grp:s.grp,total:Math.round(sum*10)/10});
+    if(!any)return;
+    if(!parts.has(pk))parts.set(pk,{grp:s.grp,term,details:[],totals:[]});
+    const P=parts.get(pk), total=Math.round(sum*10)/10;
+    P.details.push(...det); P.totals.push({key:s.key,sid:s.sid,grp:s.grp,total}); nDet+=det.length;
+    totalOf.set(s,total);
   });
-  if(!details.length){showToast('أدخل درجة واحدة على الأقل','w');return;}
+  if(!nDet){showToast('أدخل درجة واحدة على الأقل','w');return;}
   showToast('جاري حفظ درجات '+course+'...','i');
   try{
     // الترم يُرسل ليفصل بنود هذا النصف عن بنود نصف سابق بنفس المفتاح
-    const termD=String((ss[0]||{}).half||(ss[0]||{}).term||'').trim();
-    const payload={token:SESSION.token,action:'saveDetailGrades',code,grp:(ss[0]||{}).grp,term:termD,details,totals};
-    // ⭐ POST يقرأ الرد ولا يتقيّد بطول الرابط (يناسب كثرة البنود/الطلاب) — و JSONP احتياطي
-    let r=null;
-    try{ r=await withRetry(()=>postJSONRead(SCRIPT_URL,payload),2); }
-    catch(_){ r=await jsonpCall({action:'saveDetailGrades',data:JSON.stringify({code,grp:(ss[0]||{}).grp,term:termD,details,totals})}); }
-    if(!r||(r.status&&r.status!=='ok')){showToast('❌ تعذّر حفظ درجات '+course+': '+attErrMsg(r&&r.msg,r&&r.hint),'e');return;}
-    const n=(r&&typeof r.updated!=='undefined')?r.updated:details.length;
+    let n=0;
+    for(const P of parts.values()){
+      const body=Object.assign({code},P);
+      // ⭐ POST يقرأ الرد ولا يتقيّد بطول الرابط (يناسب كثرة البنود/الطلاب) — و JSONP احتياطي
+      let r=null;
+      try{ r=await withRetry(()=>postJSONRead(SCRIPT_URL,Object.assign({token:SESSION.token,action:'saveDetailGrades'},body)),2); }
+      catch(_){ r=await jsonpCall({action:'saveDetailGrades',data:JSON.stringify(body)}); }
+      if(!r||(r.status&&r.status!=='ok')){
+        showToast('❌ تعذّر حفظ درجات '+course+(parts.size>1?' (شعبة '+grpKey(P.grp)+')':'')+': '+attErrMsg(r&&r.msg,r&&r.hint),'e');return;
+      }
+      n+=(typeof r.updated!=='undefined')?(+r.updated||0):P.totals.length;
+    }
     if(n===0){ showToast('⚠️ ما تطابق أي طالب في «'+course+'» — تأكد أنك مدرّب المادة وأن الشعبة صحيحة','w'); return; }
+    totalOf.forEach((t,s)=>{s.pct=t;});
+    ss.forEach(s=>rbInputs(cid,s.key).forEach(markCtlSaved_));
     showToast('✅ تم حفظ درجات '+course+' ('+n+' طالب)','s');
     await loadRubrics();
     if(typeof loadTrainer==='function')setTimeout(()=>loadTrainer().catch(()=>{}),2500);
@@ -1514,14 +1433,16 @@ async function saveDetailGrades(code,course){
 async function saveGrades(course){
   const ss=students.filter(s=>sameCourse(s.course,course)&&isActive(s.status));
   if(!guardOwnerWrite(ss,course))return;
-  const records=[];
+  const records=[]; let bad='';
   ss.forEach(s=>{
     const grade=gradesData[s.key];
     if(grade!==undefined&&grade!==''){
+      const g=num(grade); if(g<0||g>100)bad=bad||s.name;
       records.push({key:s.key,sid:s.sid,code:s.code,grp:s.grp,grade:parseFloat(grade)||0});
     }
   });
   if(!records.length){showToast('لم تُدخل أي درجات','w');return;}
+  if(bad){showToast('الدرجة من 0 إلى 100 — راجع درجة '+bad,'w');return;}
   showToast('جاري حفظ درجات '+course+'...','i');
   try{
     // ⭐ POST يقرأ الرد ولا يتقيّد بطول الرابط (يناسب الفصول الكبيرة) — و JSONP احتياطي
@@ -1536,7 +1457,8 @@ async function saveGrades(course){
       showToast('⚠️ ما تطابق أي طالب في «'+course+'» — تأكد أنك مدرّب المادة وأن الشعبة صحيحة','w');return;
     }
     // تحديث فوري بالذاكرة ليظهر الحفظ مباشرة
-    ss.forEach(s=>{const g=gradesData[s.key];if(g!==undefined&&g!=='')s.pct=parseFloat(g)||0;});
+    ss.forEach(s=>{const g=gradesData[s.key];if(g!==undefined&&g!=='')s.pct=parseFloat(g)||0;delete gradesData[s.key];});
+    markSaved_();
     showToast('✅ تم حفظ درجات '+course+' ('+n+' طالب) — الغياب لا يؤثر على الرصد','s');
     // مزامنة صامتة بعد ثوانٍ (الكتابة بالشيت قد تتأخر)
     setTimeout(()=>{if(typeof loadTrainer==='function')loadTrainer().catch(()=>{});},2500);
@@ -1588,7 +1510,7 @@ async function handleDrop(event,course){
 }
 async function uploadAttachments(fls,course){
   if(!fls.length)return;
-  const rec=(students||[]).find(x=>x.course===course)||(allCourses||[]).find(x=>x.course===course);
+  const rec=(students||[]).find(x=>sameCourse(x.course,course))||(allCourses||[]).find(x=>sameCourse(x.course,course));
   const code=rec?rec.code:'';
   const zone=document.getElementById('uz-'+domId(course));
   let done=0,failed=0;

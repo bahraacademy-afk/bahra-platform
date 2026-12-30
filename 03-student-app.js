@@ -69,7 +69,7 @@ function buildMobNav(r,pages){
     mn.innerHTML=prim.map(p=>`<button class="mni" data-pg="${esc(p)}" onclick="mobNav('${jsq(p)}',this,'${jsq(r)}')">
         <span class="mni-ico">${map[p]||'📌'}</span><span class="mni-lbl">${esc(lbls[p]||p)}</span></button>`).join('')
       +`<button class="mni" id="mniMore" onclick="toggleMoreMenu(event,'${jsq(r)}')">
-        <span class="mni-ico">☰</span><span class="mni-lbl">المزيد</span><span class="mni-dot" id="fabDot"></span></button>`;
+        <span class="mni-ico">☰</span><span class="mni-lbl">المزيد</span><span class="mni-dot" id="mniDot"></span></button>`;
     mn.style.display='';
   }
   renderFabMenu();
@@ -105,7 +105,7 @@ function toggleFab(force){
   document.getElementById('fabIcon').textContent=open?'✕':'⋮';
 }
 // تحديث تنبيه الزر العائم بناءً على الإشعارات
-function updateFabDot(){ try{ const n=(getNotifications&&getNotifications().length)||0; const d=document.getElementById('fabDot'); if(d)d.classList.toggle('on',n>0);}catch(e){} }
+function updateFabDot(){ try{ const n=(getNotifications&&getNotifications().length)||0; const d=document.getElementById('mniDot'); if(d)d.classList.toggle('on',n>0);}catch(e){} }
 // قائمة "المزيد" المنبثقة
 function toggleMoreMenu(e,r){
   e.stopPropagation();
@@ -155,7 +155,7 @@ function showSPage(pg,el,opts){
   const paint=()=>{try{
     if(!quiet)mc.style.animation='fadeIn .3s ease';
     mc.innerHTML=sPgs[pg]?sPgs[pg]():pageMissing(pg,"showSPage('home',null)");
-    renderThemeRibbon();
+    renderThemeRibbon(); markPainted_();
     if(!quiet)animCards();
     if(currentLang==='en')translateNode(mc);
     if(keepY!=null&&sc)sc.scrollTop=keepY;
@@ -645,7 +645,7 @@ function gradPanelHTML(){
     <div class="grad-ray" aria-hidden="true"></div>
     <div class="grad-conf" aria-hidden="true">${Array.from({length:14},(_,i)=>`<i style="--i:${i}"></i>`).join('')}</div>
     ${pic?`<span class="grad-photo"><img src="${escUrl(pic)}" alt="${escAttr(user.name||'')}"
-      onerror="this.parentNode.outerHTML='<div class=\'grad-cap\' aria-hidden=\'true\'>🎓</div>'"></span>`
+      onerror="const d=document.createElement('div');d.className='grad-cap';d.textContent='🎓';this.parentNode.replaceWith(d)"></span>`
       :`<div class="grad-cap" aria-hidden="true">🎓</div>`}
     <div class="grad-t1">ألف مبروك التخرّج</div>
     <div class="grad-t2">أهلاً بخرّيجنا ${esc(first)}${user.spec?' · '+esc(user.spec):''}${user.grp?' · الشعبة '+esc(user.grp):''}</div>
@@ -950,7 +950,8 @@ const sPgs={
     const current=courses.filter(c=>isActive(c.status));
     const past=courses.filter(c=>c.status==='سابق');
     // ⭐ بنود تحت الحد (أثناء الترم) بدل «راسب» على مجموع ناقص
-    const weakCrs=current.filter(c=>weakItemsOf(c).length>0);
+    const hidG=gradesHiddenNow();             // 🔒 قبل إعلان الدرجات: لا تظهر من أي زاوية
+    const weakCrs=hidG?[]:current.filter(c=>weakItemsOf(c).length>0);
     /* 🎓 الخرّيج: لا «مواد حالية» ولا جدول اليوم ولا تحذير غياب —
        انتهى كل ذلك. تُستبدل بلوحة التخرّج وملخّص سجلّه. */
     const grad=isGraduate();
@@ -996,9 +997,9 @@ const sPgs={
       ${cur?`<div class="bpill bp-b" style="font-size:12px">🟢 حالية: ${cur}</div>`:''}
       ${past?`<div class="bpill" style="font-size:12px;background:rgba(150,150,150,.15);color:#aaa;border:1px solid rgba(150,150,150,.3)">⚪ سابقة: ${past}</div>`:''}
     </div>
-    ${statuses.length>1?`<div style="font-size:11px;color:var(--muted);margin-bottom:6px">الحالة</div><div class="term-tabs"><button class="tterm active" data-grp="status" onclick="filterTerm('status','all',this)">الكل</button>${statuses.map(s=>`<button class="tterm" data-grp="status" onclick="filterTerm('status','${jsq(s)}',this)">${s}</button>`).join('')}</div>`:''}
-    ${halves.length>1?`<div style="font-size:11px;color:var(--muted);margin-bottom:6px">النصف المجزأ</div><div class="term-tabs"><button class="tterm active" data-grp="half" onclick="filterTerm('half','all',this)">الكل</button>${halves.map(h=>`<button class="tterm" data-grp="half" onclick="filterTerm('half','${jsq(h)}',this)">${h}</button>`).join('')}</div>`:''}
-    ${letters.length>1?`<div style="font-size:11px;color:var(--muted);margin-bottom:6px">التقدير</div><div class="term-tabs"><button class="tterm active" data-grp="letter" onclick="filterTerm('letter','all',this)">الكل</button>${letters.map(l=>`<button class="tterm" data-grp="letter" onclick="filterTerm('letter','${jsq(l)}',this)">${l}</button>`).join('')}</div>`:''}
+    ${statuses.length>1?`<div style="font-size:11px;color:var(--muted);margin-bottom:6px">الحالة</div><div class="term-tabs"><button class="tterm active" data-grp="status" onclick="filterTerm('status','all',this)">الكل</button>${statuses.map(s=>`<button class="tterm" data-grp="status" onclick="filterTerm('status','${jsq(s)}',this)">${esc(s)}</button>`).join('')}</div>`:''}
+    ${halves.length>1?`<div style="font-size:11px;color:var(--muted);margin-bottom:6px">النصف المجزأ</div><div class="term-tabs"><button class="tterm active" data-grp="half" onclick="filterTerm('half','all',this)">الكل</button>${halves.map(h=>`<button class="tterm" data-grp="half" onclick="filterTerm('half','${jsq(h)}',this)">${esc(h)}</button>`).join('')}</div>`:''}
+    ${letters.length>1&&!gradesHiddenNow()?`<div style="font-size:11px;color:var(--muted);margin-bottom:6px">التقدير</div><div class="term-tabs"><button class="tterm active" data-grp="letter" onclick="filterTerm('letter','all',this)">الكل</button>${letters.map(l=>`<button class="tterm" data-grp="letter" onclick="filterTerm('letter','${jsq(l)}',this)">${esc(l)}</button>`).join('')}</div>`:''}
     <div id="coursesList">${courses.length?courses.map(c=>courseCardHTML(c)).join(''):'<div class="empty"><div class="empty-icon">📚</div>لا توجد مقررات مسجلة</div>'}</div>`;
   },
   performance:()=>{
@@ -1009,7 +1010,7 @@ const sPgs={
     // ⭐ «راسب» لا تُقال للمتدرب إلا بعد اكتمال رصد بنود المادة —
     //    قبل ذلك المجموع ناقص ويظهر المتدرب راسباً وهو ما رُصدت له بقية البنود.
     const failedCourses=courses.filter(isConfirmedFail).filter(c=>{
-      return !courses.some(o=>normCode(o.code)===normCode(c.code)&&!isFailed(o)&&(parseFloat(o.pct)||0)>=60);
+      return !courses.some(o=>normCode(o.code)===normCode(c.code)&&isPass(o));
     });
     const weakNow=courses.filter(c=>weakItemsOf(c).length>0);
     let failSection='';
@@ -1036,13 +1037,19 @@ const sPgs={
       </div>`;
     }
     // مقارنة مع خطة تخصّصه (لا كل الكتالوج) — والخرّيج خطته مكتملة
-    const norm=s=>String(s||'').replace(/\s/g,'');
+    /* «مجتاز» = نجح فيه فعلاً. كان كل مقرر مسجَّل يُعدّ مجتازاً، حتى الذي
+       يدرسه الآن والذي رسب فيه، فتظهر الخطة ١٠٠٪ لمن لم يُكملها. */
+    const norm=normCode;
     const grad=isGraduate();
     const myPlan=planForStudent(user);
     const takenCodes=new Set(courses.map(c=>norm(c.code)));
     const remaining=grad?[]:myPlan.filter(cat=>!takenCodes.has(norm(cat.code)));
     const totalPlan=myPlan.length;
-    const takenCount=totalPlan?myPlan.filter(cat=>takenCodes.has(norm(cat.code))).length:tot;
+    const passedCodes=new Set(courses.filter(c=>!isActive(c.status)&&isPass(c)).map(c=>norm(c.code)));
+    const nowCodes=new Set(courses.filter(c=>isActive(c.status)).map(c=>norm(c.code)));
+    const takenCount=myPlan.filter(cat=>passedCodes.has(norm(cat.code))).length;
+    const nowCount=myPlan.filter(cat=>!passedCodes.has(norm(cat.code))&&nowCodes.has(norm(cat.code))).length;
+    const redoCount=grad?0:Math.max(0,totalPlan-takenCount-nowCount-remaining.length);
     const planPct=grad?100:(totalPlan?Math.round(takenCount/totalPlan*100):0);
     let compareSection='';
     if(totalPlan>0){
@@ -1055,7 +1062,7 @@ const sPgs={
         </div>
         <div class="prog"><div class="pfill ${planPct>=80?'pf-g':planPct>=50?'pf-y':'pf-b'}" style="width:${planPct}%"></div></div>
         <div style="display:flex;gap:16px;margin-top:10px;font-size:12px;color:var(--muted);flex-wrap:wrap">
-          <span>✅ مجتاز: ${grad?totalPlan:takenCount}</span><span>⏳ متبقي: ${remaining.length}</span><span>📚 الإجمالي: ${totalPlan}</span>
+          <span>✅ مجتاز: ${grad?totalPlan:takenCount}</span>${!grad&&nowCount?`<span>📖 قيد الدراسة: ${nowCount}</span>`:''}${redoCount?`<span>🔁 يحتاج إعادة: ${redoCount}</span>`:''}<span>⏳ لم يُؤخذ: ${remaining.length}</span><span>📚 الإجمالي: ${totalPlan}</span>
           ${user.spec?`<span>🎓 ${esc(user.spec)}</span>`:''}
         </div>
         ${grad?'<div style="font-size:12px;color:var(--acc-g);font-weight:700;margin-top:8px">🎉 أكملت خطتك الدراسية وتخرّجت — مبروك!</div>':''}
@@ -1065,10 +1072,10 @@ const sPgs={
       <div class="gtable" style="margin-bottom:14px"><table>
         <thead><tr><th>المقرر</th><th>الرمز</th><th>الفصل</th><th>الوحدات</th></tr></thead>
         <tbody>${remaining.map(r=>`<tr>
-          <td>${esc(r.name)}</td><td style="color:var(--muted)">${r.code}</td>
-          <td style="color:var(--muted)">${r.term||'—'}</td><td style="color:var(--muted)">${r.units||'—'}</td>
+          <td>${esc(r.name)}</td><td style="color:var(--muted)">${esc(r.code)}</td>
+          <td style="color:var(--muted)">${esc(r.term||'—')}</td><td style="color:var(--muted)">${esc(r.units||'—')}</td>
         </tr>`).join('')}</tbody>
-      </table></div>`:'<div class="alert as"><span class="aicon">🎓</span>أكملت جميع مواد الخطة الدراسية!</div>'}`;
+      </table></div>`:'<div class="alert as"><span class="aicon">🎓</span>'+(grad||takenCount>=totalPlan?'أكملت جميع مواد الخطة الدراسية!':'كل مواد الخطة مسجّلة لك — يتبقّى اجتياز ما هو قيد الدراسة أو الإعادة')+'</div>'}`;
     }
     return `
     ${gradPanelHTML()}
@@ -1088,7 +1095,7 @@ const sPgs={
         <td>${esc(c.course)}</td><td style="color:var(--muted)">${esc(c.code)}</td>
         <td style="color:var(--muted)">${esc(c.letter||'—')}</td>
         <td><span class="pill ${pillClass(Math.round(c.pct))}">${Math.round(c.pct)}%</span></td>
-        <td style="color:var(--muted);font-size:12px">${c.status||'—'}</td>
+        <td style="color:var(--muted);font-size:12px">${esc(c.status||'—')}</td>
       </tr>`).join('')}</tbody></table>
     </div>`;
   },
@@ -1100,7 +1107,7 @@ const sPgs={
       <div style="text-align:center;margin-top:14px"><button class="btn btn-b btn-sm" onclick="showSPage('record',null)">🏅 السجل التدريبي</button></div>`;
     const grp=user.grp;
     // مواد الطالب الحالية فقط (عشان مادة الإعادة ما تظهر لكل الشعبة)
-    const nrm=s=>String(s||'').replace(/\s+/g,' ').trim();
+    const nrm=cnk_;
     const myCourses=new Set(courses.filter(c=>isActive(c.status)).map(c=>nrm(c.course)));
     // هل المادة في الخانة من ضمن مواد الطالب؟
     const isMine=(c)=>c&&myCourses.has(nrm(c.course));
@@ -1113,12 +1120,12 @@ const sPgs={
     if(hasPersonal){
       for(const slot in personal)myGrid[slot]=personal[slot]; // نعرض كل حصص جدوله المخصّص كما هي
     }else{
-      const ownGrid=schedule[grp]||{};
+      const ownGrid=schedOfGrp(grp);
       // أولاً من جدول شعبة الطالب
       for(const slot in ownGrid){if(isMine(ownGrid[slot]))myGrid[slot]=ownGrid[slot];}
       // ثم من بقية الشعب (لمواده التي يدرسها مع شعبة أخرى)
       for(const g in schedule){
-        if(g===grp||isStuKey(g))continue;
+        if(schGrpKey(g)===schGrpKey(grp)||isStuKey(g))continue;
         const gr=schedule[g]||{};
         for(const slot in gr){
           if(isMine(gr[slot])&&!myGrid[slot])myGrid[slot]={...gr[slot],_withGrp:g};
@@ -1133,7 +1140,7 @@ const sPgs={
     const P=hasMine?maxP:5;
     const cell=(day,p)=>{
       const c=myGrid[day+'|'+p];
-      return c?`<td class="sch-cell filled"><div class="sch-item-v"><div class="sch-course">${esc(c.course)}</div>${c.trainer?`<div class="sch-trainer">${esc(c.trainer)}</div>`:''}${c.room?`<div class="sch-room-tag">${c.room}</div>`:''}${c._withGrp?`<div class="sch-room-tag" style="background:rgba(244,162,97,.2);color:var(--acc-y);margin-top:2px">مع شعبة ${esc(c._withGrp)}</div>`:''}</div></td>`:'<td class="sch-cell"><span class="sch-empty">—</span></td>';
+      return c?`<td class="sch-cell filled"><div class="sch-item-v"><div class="sch-course">${esc(c.course)}</div>${c.trainer?`<div class="sch-trainer">${esc(c.trainer)}</div>`:''}${c.room?`<div class="sch-room-tag">${esc(c.room)}</div>`:''}${c._withGrp?`<div class="sch-room-tag" style="background:rgba(244,162,97,.2);color:var(--acc-y);margin-top:2px">مع شعبة ${esc(c._withGrp)}</div>`:''}</div></td>`:'<td class="sch-cell"><span class="sch-empty">—</span></td>';
     };
     const bAfter=breakAfterPeriod();
     const headCells=[...Array(P).keys()].map(p=>{
@@ -1149,7 +1156,7 @@ const sPgs={
       ? '<div class="empty"><div class="empty-icon">📅</div><div>لم يُعتمد جدولك بعد</div><div style="font-size:12px;color:var(--muted);margin-top:8px">عندك مواد حالية — سيظهر جدولك هنا فور اعتماده من الإدارة</div></div>'
       : '<div class="empty"><div class="empty-icon">📭</div><div>ما عندك جدول حالياً</div><div style="font-size:12px;color:var(--muted);margin-top:8px">لأنه ما عندك مواد مسجّلة هذا الفصل · راجع الإدارة لو تتوقع غير ذلك</div></div>';
     return `
-    <div class="stitle">📅 جدولي الأسبوعي — ${hasPersonal?'<span style="color:var(--gold)">جدول مخصّص لك</span>':'الشعبة '+grp}</div>
+    <div class="stitle">📅 جدولي الأسبوعي — ${hasPersonal?'<span style="color:var(--gold)">جدول مخصّص لك</span>':'الشعبة '+esc(grp)}</div>
     ${hasMine?`
     <div class="alert ab"><span class="aicon">🗓️</span>${hasPersonal?'جدولك المخصّص المعتمد من الإدارة':'جدول حصصك الأسبوعي المعتمد (موادك المسجّلة فقط)'}</div>
     <div class="sch-wrap"><table class="sch-table">
@@ -1170,7 +1177,7 @@ const sPgs={
     </div>`).join('')||'<div class="empty"><div class="empty-icon">📎</div>لا توجد مقررات</div>'}`,
     record:()=>{
     const certUrl = user.cert || '';
-    const isEmpty = !certUrl || certUrl === 'سجل تدريبي' || certUrl === '' || certUrl === 'رابط الشهادة' || !certUrl.startsWith('http');
+    const isEmpty = !/^https?:\/\//i.test(certUrl);
     /* 🏅 الشارات أولاً — كانت الصفحة فارغة تماماً لمن لم تُرفع شهادته،
        وله سجلٌّ كامل من الإنجازات يستحق أن يراه. */
     const ach = '<div class="stitle">🏅 شاراتي</div>' + achBadgesHTML(courses,user)
@@ -1187,22 +1194,22 @@ const sPgs={
       + '<div class="alert as"><span class="aicon">✅</span>شهادتك جاهزة — اضغط لعرضها أو تنزيلها</div>'
       + '<div class="ccard cc-g" style="text-align:center;padding:32px">'
       + '<div style="font-size:48px;margin-bottom:16px">🏅</div>'
-      + '<div style="font-size:18px;font-weight:700;margin-bottom:8px">' + user.name + '</div>'
-      + '<div style="font-size:13px;color:var(--muted);margin-bottom:24px">' + user.spec + ' — الشعبة ' + user.grp + '</div>'
+      + '<div style="font-size:18px;font-weight:700;margin-bottom:8px">' + esc(user.name) + '</div>'
+      + '<div style="font-size:13px;color:var(--muted);margin-bottom:24px">' + esc(user.spec||'') + ' — الشعبة ' + esc(user.grp||'') + '</div>'
       + '<div style="display:flex;gap:12px;justify-content:center;flex-wrap:wrap;margin-bottom:20px">'
-      + '<a href="' + certUrl + '" target="_blank" class="btn btn-g" style="text-decoration:none">🔗 فتح الشهادة</a>'
+      + '<a href="' + escUrl(certUrl) + '" target="_blank" rel="noopener noreferrer" class="btn btn-g" style="text-decoration:none">🔗 فتح الشهادة</a>'
       + '<button class="btn btn-b" id="copyBtn">📋 نسخ الرابط</button>'
       + '</div>'
-      + '<div style="padding:12px;background:rgba(255,255,255,.04);border-radius:10px;font-size:12px;color:var(--muted);word-break:break-all">' + certUrl + '</div>'
+      + '<div style="padding:12px;background:rgba(255,255,255,.04);border-radius:10px;font-size:12px;color:var(--muted);word-break:break-all">' + esc(certUrl) + '</div>'
       + '</div>';
     setTimeout(()=>{
       const btn=document.getElementById('copyBtn');
-      if(btn)btn.onclick=()=>navigator.clipboard.writeText(certUrl).then(()=>showToast('تم نسخ الرابط','s')).catch(()=>showToast('تعذر النسخ','e'));
+      if(btn)btn.onclick=()=>copyText_(certUrl,'تم نسخ الرابط');
     },100);
     return html2;
   },
   profile:()=>`
-    <div class="banner anim-up"><div><div class="btitle">المعدّل التراكمي 🏆</div><div class="bsub">${esc(user.name.split(' ').slice(0,3).join(' '))}</div></div><div class="bpill" style="font-size:22px;font-weight:900;text-align:center;line-height:1.1;background:rgba(155,89,182,.15);color:${gpaColor(gpaFrom(courses))};border:1px solid rgba(155,89,182,.3)">${gpaDisplay(courses)}<div style="font-size:10px;font-weight:400;opacity:.8">من 5.00</div></div></div>
+    <div class="banner anim-up"><div><div class="btitle">المعدّل التراكمي 🏆</div><div class="bsub">${esc(user.name.split(' ').slice(0,3).join(' '))}</div></div><div class="bpill" style="font-size:22px;font-weight:900;text-align:center;line-height:1.1;background:rgba(155,89,182,.15);color:${gpaColor(gpaFrom(courses))};border:1px solid rgba(155,89,182,.3)">${gradesHiddenNow()?'🔒':gpaDisplay(courses)}<div style="font-size:10px;font-weight:400;opacity:.8">من 5.00</div></div></div>
     <div class="stitle">بياناتي الشخصية</div>
     <div class="igrid">
       <div class="iitem"><div class="ilbl">الرقم الأكاديمي</div><div class="ival">${esc(user.id)}</div></div>
@@ -1210,18 +1217,18 @@ const sPgs={
       <div class="iitem"><div class="ilbl">التخصص</div><div class="ival">${esc(user.spec)}</div></div>
       <div class="iitem"><div class="ilbl">الشعبة</div><div class="ival">${esc(user.grp)}</div></div>
       <div class="iitem"><div class="ilbl">رقم الجوال</div><div class="ival">${esc(user.ph)}</div></div>
-      <div class="iitem"><div class="ilbl">متوسط الدرجات</div><div class="ival">${avgPct(courses)}%</div></div>
+      <div class="iitem"><div class="ilbl">متوسط الدرجات</div><div class="ival">${gradesHiddenNow()?'🔒 تُعلن لاحقاً':avgPct(courses)+'%'}</div></div>
     </div>
     <div style="margin:14px 0"><button class="btn btn-out" onclick="openChangePassword(false)">🔐 تغيير الرمز السري</button></div>
     <div class="stitle">ملخص الأداء</div>
     <div class="ccard cc-b">
-      ${courses.map(c=>`<div class="sbar"><span class="sbar-name">${esc(c.course)}</span><div class="sbar-track"><div class="sbar-fill" style="width:${Math.min(c.pct,100)}%"></div></div><span class="sbar-val">${Math.round(c.pct)}%</span></div>`).join('')}
+      ${gradesHiddenNow()?'<div class="empty"><div class="empty-icon">🔒</div>الدرجات تظهر فور إعلانها</div>':courses.map(c=>`<div class="sbar"><span class="sbar-name">${esc(c.course)}</span><div class="sbar-track"><div class="sbar-fill" style="width:${Math.min(c.pct,100)}%"></div></div><span class="sbar-val">${Math.round(c.pct)}%</span></div>`).join('')}
     </div>`
 };
 
 // بانر تنبيهات الغياب للطالب (من الإنذار الأول 10%) مع زر عذر مباشر
 function absWarnBanner(){
-  const cur=courses.filter(c=>isActive(c.status)&&(parseFloat(c.abs)||0)>=10);
+  const cur=courses.filter(c=>isActive(c.status)&&isHighAbs(c));
   if(!cur.length)return '';
   return '<div style="margin-bottom:16px">'+cur.sort((a,b)=>b.abs-a.abs).map(c=>{
     const lv=absLevel(c.abs);
@@ -1255,16 +1262,16 @@ function goExcuse(course){
  * ============================================================ */
 // شبكة حصص المتدرب (جدوله المخصّص إن وُجد، وإلا حصص مواده من جدول شعبته وغيرها)
 function myGridForStudent(){
-  const nrm=x=>String(x||'').replace(/\s+/g,' ').trim();
+  const nrm=cnk_;
   const mine=new Set((courses||[]).filter(c=>isActive(c.status)).map(c=>nrm(c.course)));
   const isMine=c=>c&&mine.has(nrm(c.course));
   const grid={};
   const personal=schedule[STU_PREFIX+String(user.id)]||schedule[STU_PREFIX+dg(user.id)]||null;
   if(personal&&Object.keys(personal).length){ for(const k in personal)grid[k]=personal[k]; return grid; }
-  const own=schedule[user.grp]||{};
+  const own=schedOfGrp(user.grp);
   for(const k in own)if(isMine(own[k]))grid[k]=own[k];
   for(const g in schedule){
-    if(g===user.grp||isStuKey(g))continue;
+    if(schGrpKey(g)===schGrpKey(user.grp)||isStuKey(g))continue;
     const gr=schedule[g]||{};
     for(const k in gr)if(isMine(gr[k])&&!grid[k])grid[k]=gr[k];
   }
@@ -1326,7 +1333,8 @@ function todayCardHTML(){
 function studentStatStrip(){
   const cur=(courses||[]).filter(c=>isActive(c.status));
   const past=(courses||[]).filter(c=>c.status==='سابق');
-  const gpa=gpaDisplay(courses);
+  const hidG=gradesHiddenNow();
+  const gpa=hidG?'🔒':gpaDisplay(courses);
   const worst=cur.reduce((a,c)=>Math.max(a,parseFloat(c.abs)||0),0);
   const wl=absLevel(worst);
   const chip=(v,l,color,fn)=>`<button class="sstat" onclick="${fn}"><span class="sv" style="color:${color}">${v}</span><span class="sl">${esc(l)}</span></button>`;
@@ -1337,7 +1345,7 @@ function studentStatStrip(){
   if(isGraduate())return '';
   return `<div class="sstrip">
     ${chip(cur.length,'مواد حالية','var(--acc-b)',"showStudentStat('current')")}
-    ${chip(past.length?gpa:'—','المعدّل',past.length?gpaColor(gpa):'var(--muted)',"showStudentStat('gpa')")}
+    ${chip(past.length?gpa:'—','المعدّل',past.length&&!hidG?gpaColor(gpa):'var(--muted)',"showStudentStat('gpa')")}
     ${chip(Math.round(worst)+'%','أعلى غياب',wl.color,"showSPage('courses',null)")}
   </div>`;
 }
@@ -1370,7 +1378,7 @@ function courseCardHTML(c){
       <span style="color:${av.color}">الغياب: <b>${Math.round((parseFloat(c.abs)||0)*10)/10}%</b>${showWarn?' · '+esc(av.label):''}</span>
       ${(c.letter&&!_lock)?`<span>التقدير: ${esc(c.letter)}</span>`:''}
     </div>
-    ${(isActive(c.status)&&!isDeprived(c.abs)&&(parseFloat(c.abs)||0)>=10)?`<div class="cc-left">🛡️ يتبقّى لك <b>${Math.max(0,Math.round((25-(parseFloat(c.abs)||0))*10)/10)}%</b> قبل تنبيه الغياب المرتفع</div>`:''}
+    ${(isActive(c.status)&&!isDeprived(c.abs)&&isHighAbs(c))?`<div class="cc-left">🛡️ يتبقّى لك <b>${Math.max(0,Math.round(((ACAD_CFG.absDeprive||25)-(parseFloat(c.abs)||0))*10)/10)}%</b> قبل تنبيه الغياب المرتفع</div>`:''}
     ${detHTML}
     ${matsHTML}
     ${joinBtnHTML(c)}

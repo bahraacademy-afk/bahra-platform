@@ -998,7 +998,7 @@ function renderThemeLogin(){
 function themeRibbonHTML(){
   const t=THEMES[THEME_NOW]; if(!t)return '';
   let hid=''; try{ hid=LS.getItem('bla_thm_hide')||''; }catch(e){}
-  const today=new Date().toISOString().slice(0,10);
+  const today=todayISO();
   if(hid===THEME_NOW+'|'+today)return '';
   return `<div class="thm-ribbon" id="thmRibbon">
     <span class="thm-emo">${t.emo}</span>
@@ -1013,7 +1013,7 @@ function renderThemeRibbon(){
   mc.insertAdjacentHTML('afterbegin',html);
 }
 function hideThemeRibbon(){
-  try{ LS.setItem('bla_thm_hide',THEME_NOW+'|'+new Date().toISOString().slice(0,10)); }catch(e){}
+  try{ LS.setItem('bla_thm_hide',THEME_NOW+'|'+todayISO()); }catch(e){}
   document.getElementById('thmRibbon')?.remove();
 }
 window.applySeasonTheme=applySeasonTheme;window.hideThemeRibbon=hideThemeRibbon;
@@ -1228,7 +1228,7 @@ function showGroupDetail(grp){
     <div class="modal" style="max-width:620px;max-height:85vh;overflow-y:auto">
       <div class="modal-title">
         <div>
-          <div style="font-size:16px;font-weight:700">📋 الشعبة ${grp}</div>
+          <div style="font-size:16px;font-weight:700">📋 الشعبة ${esc(grp)}</div>
           <div style="font-size:12px;color:var(--muted);font-weight:400">${gs.length} متدرب · متوسط ${ga}%</div>
         </div>
         <button class="modal-close" onclick="document.getElementById('groupModal').remove()">✕</button>

@@ -283,7 +283,7 @@ function nrmName(s){ return String(s||'').replace(/\s+/g,' ').trim(); }
 function meName(){ return nrmName((currentUser&&(currentUser.name||currentUser.sname))||(typeof user!=='undefined'&&user&&user.name)||''); }
 // أصحاب المادة كما في «سجل المقررات» (عمود المدرب لصفوف المتدربين)
 function courseOwnersOf(rows){
-  return [...new Set((rows||[]).map(s=>nrmName(s.trainer)).filter(Boolean))];
+  return [...new Set((rows||[]).flatMap(s=>schTrainerList(s.trainer).map(nrmName)).filter(Boolean))];
 }
 /* مُشارِك = الخادم سلّمني صفوف المادة (لأني مُجدوَل عليها) وصاحبها غيري.
    المادة بلا صاحب مُسجَّل ⇒ لست مُشارِكاً بل مسؤولها (نفس استثناء الخادم). */
@@ -401,6 +401,13 @@ async function loadAbsenceBase(){
     const rows=await fetchSheet('قاعدة الغياب!A:H').catch(()=>null);
     // انقطاع القراءة لا يعني أن الغياب صفر: أبقِ آخر بيانات صحيحة بدل تصفير النسب.
     if(!Array.isArray(rows))return;
+    buildAbsenceMaps(rows);
+  }catch(e){}
+}
+/* بناء خرائط الغياب من الصفوف — من الشيت أو من النسخة المحفوظة على الجهاز.
+   كانت النسخة ترجع الصفوف بلا الخرائط، فأول إعادة حساب تُصفّر نسب الجميع. */
+function buildAbsenceMaps(rows){
+  try{
     absenceDaysMap={}; absenceDaysMapByName={}; absHeldMap_={};
     absenceRows=rows; // نحتفظ بالصفوف الخام لعرض التحضيرات السابقة
     window._chStartMs=undefined;              // حدود النصف تُحسب من هذه الصفوف
@@ -676,12 +683,37 @@ function breakAfterPeriod(){
 const STU_PREFIX='ط#';
 function isStuKey(g){return String(g||'').startsWith(STU_PREFIX);}
 function stuIdOf(g){return String(g||'').slice(STU_PREFIX.length);}
+// «102» و«102.0» شعبة واحدة — الشيت يعيد الرقم أحياناً بكسر عشري
+function schGrpKey(g){return isStuKey(g)?String(g).trim():String(g==null?'':g).replace(/\.0+$/,'').trim();}
+// جدول شعبة من «الجدول» مهما كان شكل رقمها
+function schedOfGrp(grp){
+  const k=schGrpKey(grp);
+  if(schedule[k])return schedule[k];
+  for(const g in schedule)if(schGrpKey(g)===k)return schedule[g];
+  return {};
+}
+function schKeyName(g){
+  if(!isStuKey(g))return String(g);
+  const s=(students||[]).find(x=>sidEq_(x.id||x.sid,stuIdOf(g)));
+  return '👤 '+((s&&s.name)||stuIdOf(g));
+}
+function schGrpsLabel(gs){
+  const L=(gs||[]).filter(Boolean);
+  const grp=L.filter(g=>!isStuKey(g)).sort((a,b)=>String(a).localeCompare(String(b),'ar',{numeric:true}));
+  const stu=L.filter(isStuKey).map(schKeyName);
+  return [grp.length?(grp.length>1?'الشعب ':'الشعبة ')+grp.join(' و '):''].concat(stu).filter(Boolean).join(' · ');
+}
+/* ✏️ تعديلات على الجدول لم تُحفظ بعد. التحديث التلقائي كان يعيد قراءة الشيت
+   فيمسح جدولاً كاملاً بُني باليد قبل الضغط على «حفظ». */
+let _schedDirty=false, _schedVer=0, _schedLoaded=false;
+function schTouch(){ _schedDirty=true; _schedVer++; }
+window.schTouch=schTouch;
 function coursesForSchedule(grp){
   const seen={};
   const list=[];
   const _isStu=isStuKey(grp), _sid=_isStu?stuIdOf(grp):null;
   allCourses.forEach(c=>{
-    if(_isStu){ if(String(c.sid)!==String(_sid))return; } else { if(c.grp!==grp)return; }
+    if(_isStu){ if(!sidEq_(c.sid,_sid))return; } else { if(schGrpKey(c.grp)!==schGrpKey(grp))return; }
     if(!isActive(c.status))return;
     if(isCoopTraining(c.code))return; // التدريب التعاوني ميداني — خارج الجدول الأسبوعي
     const key=normCode(c.code)||c.course;
@@ -696,16 +728,15 @@ function coursesForSchedule(grp){
 // التحقق من تعارض المدرب في نفس اليوم+الحصة عبر كل الشعب
 function trainerBusy(grp,day,period,trainer,course){
   if(!trainer||trainer==='—')return false;
-  const nrm=s=>String(s||'').replace(/\s+/g,' ').trim();
-  const tn=nrm(trainer);
-  const cn=nrm(course);
+  const cn=cnk_(course);
+  const names=schTrainerList(trainer);        // «أحمد + سالم» = مدربان لا اسمٌ واحد
   const slot=day+'|'+period;
   for(const g in schedule){
     if(g===grp)continue;
     const cell=schedule[g]&&schedule[g][slot];
     // السماح فقط إذا كان نفس المدرب ينادي نفس المادة (sections من نفس المادة)
-    if(cell&&nrm(cell.trainer)===tn){
-      if(nrm(cell.course)!==cn)return true; // تعارض: مادة مختلفة
+    if(cell&&names.some(n=>schHasTrainer(cell.trainer,n))){
+      if(cnk_(cell.course)!==cn)return true; // تعارض: مادة مختلفة
     }
   }
   return false;
@@ -714,14 +745,13 @@ function trainerBusy(grp,day,period,trainer,course){
 // السماح بنفس القاعة فقط إذا كانت شعب مدمجة (نفس مادة + نفس مدرب)
 function labBusy(grp,day,period,room,course,trainer){
   if(!room)return false;
-  const nrm=s=>String(s||'').replace(/\s+/g,' ').trim();
   const slot=day+'|'+period;
   for(const g in schedule){
     if(g===grp)continue;
     const cell=schedule[g]&&schedule[g][slot];
     if(cell&&cell.room===room){
       // إذا كانت شعب مدمجة (نفس مادة + نفس مدرب) → مسموح مشاركة القاعة
-      if(course&&trainer&&nrm(cell.course)===nrm(course)&&nrm(cell.trainer)===nrm(trainer))continue;
+      if(course&&trainer&&cnk_(cell.course)===cnk_(course)&&schTrainerList(trainer).some(n=>schHasTrainer(cell.trainer,n)))continue;
       return true; // قاعة محجوزة بمادة/مدرب مختلف
     }
   }
@@ -800,7 +830,6 @@ function generateScheduleFor(grp){
   const grid={};
   const P=schedConfig.periodsPerDay;
   const days=activeDays();
-  const nrm=s=>String(s||'').replace(/\s+/g,' ').trim();
   // بناء قائمة حصص بترتيب round-robin (حصة من كل مادة بالتناوب)
   const queue=[];
   const maxSess=Math.max(0,...courses.map(c=>c.sessions));
@@ -821,15 +850,7 @@ function generateScheduleFor(grp){
       if(grid[slot])continue;
       // فحص تعارض المدرب عالمياً: مسموح فقط إذا كان يعلّم نفس المادة (شعب مدمجة)
       let trainerConflict=false;
-      if(c.trainer&&c.trainer!=='—'){
-        for(const og in schedule){
-          if(og===grp)continue;
-          const oc=schedule[og]&&schedule[og][slot];
-          if(oc&&nrm(oc.trainer)===nrm(c.trainer)&&nrm(oc.course)!==nrm(c.course)){
-            trainerConflict=true;break;
-          }
-        }
-      }
+      trainerConflict=trainerBusy(grp,s.day,s.p,c.trainer,c.course);
       if(trainerConflict)continue; // تخطّ هذه الخانة — المدرب مشغول بمادة مختلفة
       const dk=c.code+'|'+s.day;
       if(courseDayCount[dk]){if(!fallback)fallback=s;continue;}
@@ -844,7 +865,7 @@ function generateScheduleFor(grp){
         for(const og in schedule){
           if(og===grp)continue;
           const oc=schedule[og]&&schedule[og][slot];
-          if(oc&&nrm(oc.trainer)===nrm(c.trainer)&&nrm(oc.course)===nrm(c.course)&&oc.room){
+          if(oc&&cnk_(oc.course)===cnk_(c.course)&&oc.room&&schTrainerList(c.trainer).some(n=>schHasTrainer(oc.trainer,n))){
             room=oc.room;break; // نفس القاعة للشعب المدمجة
           }
         }
@@ -860,7 +881,10 @@ function generateScheduleFor(grp){
 // توليد كل الشعب (يحترم تعارض المدرب والمعمل عالمياً)
 function generateAllSchedules(){
   const grps=[...new Set(students.map(s=>String(s.grp||'').replace(/\.0$/,'')))].filter(Boolean).sort();
-  schedule={};
+  // جداول الطلاب المخصّصة تبقى — «توليد كل الشعب» لا يخصّها
+  const keep={};
+  Object.keys(schedule||{}).filter(isStuKey).forEach(k=>{keep[k]=schedule[k];});
+  schedule=keep;
   grps.forEach(g=>generateScheduleFor(g));
 }
 // توليد شعب تخصّص واحد فقط — لا يمسّ جداول التخصصات الأخرى،
@@ -868,18 +892,21 @@ function generateAllSchedules(){
 function generateSpecSchedules(spec){
   const gs=grpsOfSpec(spec);
   gs.forEach(g=>{ delete schedule[g]; });
+  if(gs.length)schTouch();
   gs.forEach(g=>generateScheduleFor(g));
   return gs;
 }
 // توليد بضغطة زر
 function genSchedule(grp){
+  if(!coursesForSchedule(grp).length){showToast('ما فيه مواد حالية '+(isStuKey(grp)?'لهذا المتدرب':'للشعبة '+grp)+' — لا شيء لتوليده','w');return;}
+  schTouch();
   generateScheduleFor(grp);
   showToast(isStuKey(grp)?'تم توليد جدول الطالب':'تم توليد جدول الشعبة '+grp,'s');
   schRepaint(grp);
 }
 // توليد كل الشعب بضغطة زر
 function genAllSchedule(){
-  generateAllSchedules();
+  generateAllSchedules(); schTouch();
   showToast('تم توليد جدول كل الشعب','s');
   schReflow();
 }
@@ -887,12 +914,18 @@ function genAllSchedule(){
 function genSpecSchedule(spec){
   const gs=generateSpecSchedules(spec);
   if(!gs.length){showToast('ما فيه شعب في تخصص '+spec,'w');return;}
-  showToast(`تم توليد جداول ${esc(spec)} (${gs.length} شعبة)`,'s');
+  showToast(`تم توليد جداول ${spec} (${gs.length} شعبة)`,'s');
   schReflow();
 }
 // ===== حفظ وقراءة الجدول من الشيت =====
 // حفظ الجدول كله في تبويب "جدول الحصص"
 async function saveSchedule(){
+  /* الحفظ يستبدل تبويب «الجدول» كاملاً — فلو لم تكتمل قراءته أولاً لمسح
+     كل الشعب التي لم تظهر على الشاشة. */
+  if(!_schedLoaded||window._fromSnap){
+    showToast('الجدول الحالي لم يكتمل تحميله من الخادم — اضغط «تحديث» ثم احفظ','w'); return;
+  }
+  const _ver=_schedVer;
   const records=[];
   for(const grp in schedule){
     for(const slot in schedule[grp]){
@@ -908,8 +941,14 @@ async function saveSchedule(){
     // ⭐ POST يقرأ الرد — لا نُظهر نجاحاً وهمياً بعد جهد بناء جدول كامل
     let r=null;
     try{ r=await withRetry(()=>postJSONRead(SCRIPT_URL,{token:SESSION.token,action:'saveSchedule',records,config:schedConfig}),2); }
-    catch(_){ r=await jsonpCall({action:'saveSchedule',data:JSON.stringify({records,config:schedConfig})}); }
+    catch(e){
+      const data=JSON.stringify({records,config:schedConfig});
+      if(encodeURIComponent(data).length>JSONP_MAX_DATA)      // أطول من أن يُرسل بالرابط
+        r={status:'error',msg:'تعذّر الاتصال بالخادم',hint:writeFailHint(e)+' — تعديلاتك باقية على الشاشة'};
+      else r=await jsonpCall({action:'saveSchedule',data});
+    }
     if(!r||(r.status&&r.status!=='ok')){ showToast('❌ تعذّر حفظ الجدول: '+attErrMsg(r&&r.msg,r&&r.hint),'e'); return; }
+    if(_ver===_schedVer)_schedDirty=false;          // لم يُعدَّل أثناء الإرسال
     showToast(`✅ تم حفظ الجدول (${filledGrps.length} شعبة · ${(r&&r.saved!==undefined)?r.saved:records.length} حصة) — يقدر الطلاب والمدربين يشوفونه`,'s');
   }catch(e){showToast('تعذر الحفظ — جرب مرة أخرى','e');}
 }
@@ -932,7 +971,7 @@ async function loadRubrics(){
   gradeDetails=[];
   for(let i=1;i<det.length;i++){
     const r=det[i]; if(!n0(r[0]))continue;
-    gradeDetails.push({key:n0(r[0]),code:n0(r[1]),cat:n0(r[2]),grade:parseFloat(r[3])||0,term:n0(r[4])});
+    gradeDetails.push({key:n0(r[0]),code:n0(r[1]),cat:n0(r[2]),grade:n0(r[3])===''?'':num(r[3]),term:n0(r[4])});
   }
 }
 // بنود مادة معيّنة (بالرمز)
@@ -1022,14 +1061,17 @@ function weakItemsText(rec,sep){
 }
 async function loadSchedule(){
   const [rows,cfg]=await Promise.all([
-    fetchSheet('الجدول!A:G').catch(()=>[]),
+    fetchSheet('الجدول!A:G').catch(()=>null),
     fetchSheet('إعدادات_الجدول!A:B').catch(()=>[])
   ]);
+  if(!Array.isArray(rows))return;      // فشلت القراءة ⇒ أبقِ المعروض
+  if(_schedDirty)return;               // تعديلات لم تُحفظ ⇒ لا تُمسح بالتحديث
+  _schedLoaded=true;
   schedule={};
   for(let i=1;i<rows.length;i++){
     const r=rows[i];
     if(!n0(r[0])||!n0(r[1]))continue;
-    const grp=n0(r[0]), day=n0(r[1]), p=(parseInt(n0(r[2]))||1)-1;
+    const grp=schGrpKey(n0(r[0])), day=n0(r[1]), p=(parseInt(n0(r[2]))||1)-1;
     const slot=day+'|'+p;
     if(!schedule[grp])schedule[grp]={};
     schedule[grp][slot]={course:n0(r[4]),trainer:n0(r[5]),room:n0(r[6])};
@@ -1052,21 +1094,25 @@ async function loadSchedule(){
 // ===== تقرير الجدول القابل للطباعة =====
 // جداول المدربين: {مدرب: {يوم|حصة: {course,grp,room}}}
 function buildTrainerSchedules(){
-  const res={};
-  const nrm=s=>String(s||'').replace(/\s+/g,' ').trim();
-  for(const grp in schedule){
+  const res={}, names={};
+  // الشعب أولاً ثم الجداول المخصّصة: المتدرب الذي يحضر مع شعبته لا يُعدّ حصة ثانية
+  const keys=Object.keys(schedule||{}).sort((a,b)=>isStuKey(a)-isStuKey(b));
+  for(const grp of keys){
     for(const slot in schedule[grp]){
       const c=schedule[grp][slot];
-      if(!c.trainer||c.trainer==='—')continue;
-      if(!res[c.trainer])res[c.trainer]={};
-      // دمج الشعب: نفس وقت + نفس مادة → نجمع الشعب
-      const ex=res[c.trainer][slot];
-      if(ex&&nrm(ex.course)===nrm(c.course)){
+      schTrainerList(c.trainer).forEach(t=>{
+        if(t==='—')return;
+        const nk=nrmName(t); const nm=names[nk]||(names[nk]=t);
+        if(!res[nm])res[nm]={};
+        // دمج الشعب: نفس وقت + نفس مادة → نجمع الشعب
+        const ex=res[nm][slot];
+        if(!ex){ res[nm][slot]={course:c.course,grps:[grp],rooms:c.room?[c.room]:[]}; return; }
+        const same=cnk_(ex.course)===cnk_(c.course);
+        if(same&&isStuKey(grp))return;
+        if(!same&&!ex.course.split(' / ').some(x=>cnk_(x)===cnk_(c.course)))ex.course+=' / '+c.course;  // تعارض: يظهران معاً
         if(!ex.grps.includes(grp))ex.grps.push(grp);
         if(c.room&&!ex.rooms.includes(c.room))ex.rooms.push(c.room);
-      }else{
-        res[c.trainer][slot]={course:c.course,grps:[grp],rooms:c.room?[c.room]:[]};
-      }
+      });
     }
   }
   return res;
@@ -1219,7 +1265,7 @@ async function doSchedDelete(){
   const lbl=mode==='all'?'كل الجداول':targets.map(k=>isStuKey(k)?'جدول طالب':'الشعبة '+k).join('، ');
   const nSlots=targets.reduce((a,k)=>a+Object.keys(schedule[k]||{}).length,0);
   if(!confirm(`⚠️ حذف ${lbl}\n${nSlots} حصة ستُمسح نهائياً.\n\nمتأكد؟`))return;
-  targets.forEach(k=>{delete schedule[k];});
+  targets.forEach(k=>{delete schedule[k];}); schTouch();
   document.getElementById('schDelModal')?.remove();
   showToast(`🗑️ تم حذف ${lbl}`,'s');
   schReflow();
@@ -1236,7 +1282,7 @@ function openSchedPrintOptions(){
     .sort((a,b)=>String(a).localeCompare(String(b),'ar',{numeric:true}));
   // التخصصات الموجودة فعلاً في الشعب التي لها جدول
   const prtSpecs=(()=>{const m=new Map();grps.forEach(g=>{const sp=specOfGrp(g);if(sp&&!m.has(specKey(sp)))m.set(specKey(sp),sp);});return [...m.values()].sort((a,b)=>a.localeCompare(b,'ar'));})();
-  const trainers=[...new Set(Object.values(schedule).flatMap(g=>Object.values(g).map(c=>c.trainer)).filter(t=>t&&t!=='—'))].sort();
+  const trainers=Object.keys(buildTrainerSchedules()).sort();
   const old=document.getElementById('schPrintModal');if(old)old.remove();
   const m=document.createElement('div');
   m.id='schPrintModal';m.className='modal-overlay';m.style.cssText='position:fixed;inset:0;background:rgba(0,0,0,.6);z-index:9999;display:flex;align-items:center;justify-content:center;padding:16px';
@@ -1349,15 +1395,15 @@ async function printScheduleReport(opts){
   });
   if(!grps.length){showToast('ما فيه شعب مطابقة لاختيارك','w');return;}
   // 1) جداول الشعب — كل شعبة قسم مستقل، وعنوانها يحمل دبلومها
-  const secItems=grps.map(g=>({spec:specOfGrp(g),html:`<div class="sec-title">📋 الشعبة ${esc(String(g))}${specOfGrp(g)?` <span class="st-sub">${esc(diplomaOf(specOfGrp(g)))}</span>`:''}</div><div class="block">${schReportTable(schedule[g],c=>`<div style="border-right:4px solid ${trainerColor(c.trainer)};border-radius:3px;padding-right:5px"><b>${esc(c.course)}</b><span style="color:${trainerColor(c.trainer)};font-weight:700">${esc(c.trainer||'')}</span><i>${c.room||''}</i></div>`)}</div>`}));
+  const secItems=grps.map(g=>({spec:specOfGrp(g),html:`<div class="sec-title">📋 ${esc(schGrpsLabel([g]))}${specOfGrp(g)?` <span class="st-sub">${esc(diplomaOf(specOfGrp(g)))}</span>`:''}</div><div class="block">${schReportTable(schedule[g],c=>`<div style="border-right:4px solid ${trainerColor(c.trainer)};border-radius:3px;padding-right:5px"><b>${esc(c.course)}</b><span style="color:${trainerColor(c.trainer)};font-weight:700">${esc(c.trainer||'')}</span><i>${esc(c.room||'')}</i></div>`)}</div>`}));
   // 2) جداول المدربين — كل مدرب قسم مستقل — مع دمج الشعب المشتركة
   const tSched=buildTrainerSchedules();
-  const grpLbl=c=>c.grps&&c.grps.length>1?`الشعب ${c.grps.sort().join(' و ')}`:`الشعبة ${(c.grps&&c.grps[0])||c.grp||''}`;
+  const grpLbl=c=>esc(schGrpsLabel(c.grps&&c.grps.length?c.grps:[c.grp]));
   const trKeys=(opts.trnList&&opts.trnList.length)?Object.keys(tSched).filter(t=>opts.trnList.includes(t)):Object.keys(tSched);
-  const trItems=trKeys.map(t=>`<div class="sec-title" style="background:linear-gradient(135deg,${trainerColor(t)},#0a2348)">👨‍🏫 المدرب: ${t}</div><div class="block">${schReportTable(tSched[t],c=>`<div style="border-right:4px solid ${trainerColor(t)};border-radius:3px;padding-right:5px"><b>${esc(c.course)}</b><span>${grpLbl(c)}</span><i>${(c.rooms&&c.rooms.join(' / '))||c.room||''}</i></div>`)}</div>`);
+  const trItems=trKeys.map(t=>`<div class="sec-title" style="background:linear-gradient(135deg,${trainerColor(t)},#0a2348)">👨‍🏫 المدرب: ${esc(t)}</div><div class="block">${schReportTable(tSched[t],c=>`<div style="border-right:4px solid ${trainerColor(t)};border-radius:3px;padding-right:5px"><b>${esc(c.course)}</b><span>${grpLbl(c)}</span><i>${esc((c.rooms&&c.rooms.join(' / '))||c.room||'')}</i></div>`)}</div>`);
   // 3) جداول القاعات — كل قاعة قسم مستقل — مع دمج الشعب المشتركة
   const rSched=buildRoomSchedules();
-  const rmItems=Object.keys(rSched).map(r=>`<div class="sec-title">🏫 ${r}</div><div class="block">${schReportTable(rSched[r],c=>`<div style="border-right:4px solid ${trainerColor(c.trainer)};border-radius:3px;padding-right:5px"><b>${esc(c.course)}</b><span>${grpLbl(c)}</span><i style="color:${trainerColor(c.trainer)};font-weight:700">${esc(c.trainer||'')}</i></div>`)}</div>`);
+  const rmItems=Object.keys(rSched).map(r=>`<div class="sec-title">🏫 ${esc(r)}</div><div class="block">${schReportTable(rSched[r],c=>`<div style="border-right:4px solid ${trainerColor(c.trainer)};border-radius:3px;padding-right:5px"><b>${esc(c.course)}</b><span>${grpLbl(c)}</span><i style="color:${trainerColor(c.trainer)};font-weight:700">${esc(c.trainer||'')}</i></div>`)}</div>`);
   // 4) الجدول العام الشامل (كل الشعب في جدول واحد)
   const generalGrid={};
   for(const g of grps){
@@ -1370,7 +1416,7 @@ async function printScheduleReport(opts){
       else generalGrid[slot].push({course:c.course,trainer:c.trainer,room:c.room,grps:[g]});
     }
   }
-  const genCell=arr=>arr.map(c=>`<div style="border-right:4px solid ${trainerColor(c.trainer)};border-radius:3px;padding-right:5px"><b>${esc(c.course)}</b><span>${c.grps.length>1?'الشعب '+c.grps.sort().join('،'):'الشعبة '+c.grps[0]}</span><i style="color:${trainerColor(c.trainer)};font-weight:700">${esc(c.trainer||'')}${c.room?' · '+c.room:''}</i></div>`).join('<hr style="border:none;border-top:1px dashed #d5dce6;margin:4px 0">');
+  const genCell=arr=>arr.map(c=>`<div style="border-right:4px solid ${trainerColor(c.trainer)};border-radius:3px;padding-right:5px"><b>${esc(c.course)}</b><span>${esc(schGrpsLabel(c.grps))}</span><i style="color:${trainerColor(c.trainer)};font-weight:700">${esc(c.trainer||'')}${c.room?' · '+esc(c.room):''}</i></div>`).join('<hr style="border:none;border-top:1px dashed #d5dce6;margin:4px 0">');
   const genHtml=`<div class="block">${schReportTable(generalGrid,genCell)}</div>`;
   // مفتاح ألوان المدربين
   const allTrainers=[...new Set(Object.values(schedule).flatMap(g=>Object.values(g).map(c=>c.trainer)).filter(t=>t&&t!=='—'))].sort();
@@ -1456,7 +1502,7 @@ async function printScheduleReport(opts){
   <div class="noprint" style="position:fixed;top:56px;left:10px;background:#c9a227;color:#000;padding:8px 14px;border-radius:8px;font-size:12px;font-weight:700;max-width:220px;z-index:99">⚠️ اختر الاتجاه: <u>أفقي Landscape</u></div>
   <div class="hdr">
     ${imgSrc(logo)?`<img src="${imgSrc(logo)}" alt="شعار المعهد">`:''}
-    <div><div class="t1">معهد المعرفة والإبداع العالي للتدريب</div><div class="t2">الجدول الدراسي${allSpecDip?' — '+esc(allSpecDip):''}</div>${term?`<div class="t3">📅 ${term}</div>`:''}</div>
+    <div><div class="t1">معهد المعرفة والإبداع العالي للتدريب</div><div class="t2">الجدول الدراسي${allSpecDip?' — '+esc(allSpecDip):''}</div>${term?`<div class="t3">📅 ${esc(term)}</div>`:''}</div>
     <div class="meta">تاريخ الإصدار: ${today}<br>الدوام: ${fmtTime(schedConfig.startHour)} · ${schedConfig.periodsPerDay} حصص</div>
   </div>
   ${trainerLegend}
@@ -1482,6 +1528,7 @@ function schDrop(e,grp,toSlot){
     if(src.trainer&&src.trainer!=='—'&&trainerBusy(grp,toDay,toP,src.trainer,src.course))
       warn=`⚠️ تنبيه: المدرب ${src.trainer} عنده مادة أخرى في نفس الوقت (تم الوضع مع التعارض)`;
     if(!schedule[grp])schedule[grp]={};
+    schTouch();
     schedule[grp][toSlot]={course:src.course,code:src.code,trainer:src.trainer,room:(LABS&&LABS[0])||''};
     showToast(warn||'✅ تمت إضافة المادة للحصة',warn?'w':'s');
     schRepaint(grp);
@@ -1489,7 +1536,7 @@ function schDrop(e,grp,toSlot){
   }
   // ===== نقل داخل الجدول =====
   const [fromGrp,fromSlot]=data.split('::');
-  if(fromGrp!==grp)return; // نفس الشعبة فقط
+  if(fromGrp!==String(grp)||fromSlot===toSlot)return; // نفس الشعبة فقط
   const g=schedule[grp];
   if(!g||!g[fromSlot])return;
   const moving=g[fromSlot];
@@ -1502,6 +1549,7 @@ function schDrop(e,grp,toSlot){
   else if(moving.room&&labBusy(grp,toDay,toP,moving.room,moving.course,moving.trainer))
     warn=`⚠️ تعارض: المعمل ${moving.room} محجوز في نفس الوقت (تم النقل)`;
   // تبديل أو نقل
+  schTouch();
   if(target){g[fromSlot]=target;}else{delete g[fromSlot];}
   g[toSlot]=moving;
   showToast(warn||'✅ تم نقل الحصة بنجاح',warn?'w':'s');
@@ -1518,8 +1566,8 @@ function schPalDrag(e,grp,code){
 function schClear(grp,slot){
   if(!schedule[grp]||!schedule[grp][slot])return;
   const c=schedule[grp][slot];
-  if(!confirm(`⚠️ هل تريد حذف: ${esc(c.course)}\\nالمدرب: ${esc(c.trainer)}\\n\\nسيتم حذفها من الجدول بشكل نهائي`))return;
-  delete schedule[grp][slot];
+  if(!confirm(`⚠️ هل تريد حذف: ${c.course}\nالمدرب: ${c.trainer||'—'}\n\nسيتم حذفها من الجدول بشكل نهائي`))return;
+  delete schedule[grp][slot]; schTouch();
   showToast('✅ تم حذف الحصة من الجدول','s');
   schRepaint(grp);
 }
@@ -1562,7 +1610,7 @@ function openSchTrainers(grp,slot){
 function saveSchTrainers(grp,slot){
   const c=(schedule[grp]||{})[slot]; if(!c)return;
   const picked=[...document.querySelectorAll('#schTrModal .sch-tr-cb:checked')].map(x=>x.value);
-  c.trainer=schTrainerJoin(picked);
+  c.trainer=schTrainerJoin(picked); schTouch();
   document.getElementById('schTrModal')?.remove();
   showToast(picked.length
     ? `✅ ${picked.length} مدرّب على «${c.course}» — احفظ الجدول ليسري`
@@ -1579,7 +1627,7 @@ function schSetRoom(grp,slot,room){
     showToast('⛔ المعمل محجوز بمادة أخرى بنفس الوقت','e');
     schRepaint(grp);return;
   }
-  schedule[grp][slot].room=room;
+  schedule[grp][slot].room=room; schTouch();
 }
 function gradeToGPA(g){
   g=parseFloat(g)||0;
@@ -1856,7 +1904,7 @@ function getReviewCases(){
       byStu.set(sid,{sid,name:(st&&st.name)||c.sname||c.name||sid,grp:String((st&&st.grp)||c.grp||'').replace(/\.0$/,''),items:[],severe:false});
     }
     const S=byStu.get(sid);
-    if(lo||(parseFloat(c.abs)||0)>=25)S.severe=true;
+    if(lo||isDeprived(c.abs))S.severe=true;
     const tags=[];
     if(hi)tags.push(`غياب ${Math.round(c.abs)}%`);
     if(lo)tags.push(`درجة ${Math.round(c.pct)}%`);

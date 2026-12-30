@@ -16,7 +16,7 @@ const srv=http.createServer((q,r)=>{ const f=path.join(ROOT,decodeURIComponent(q
   async function login(tab,id,o){ const c=await br.newContext({locale:'ar',...o}), p=await c.newPage(); p.setDefaultTimeout(8000); p.on('pageerror',e=>errs.push(id+': '+e.message+' '+(lastCb[(e.message.match(/cb_\d+_\d+/)||[])[0]]||''))); p.on('console',m=>{ if(m.type()==='error'&&/render/.test(m.text()))errs.push(id+': '+m.text()); });
     await c.route(/^https?:\/\/(?!localhost)/,async rt=>{ const q=rt.request(); if(!q.url().includes('script.google.com'))return rt.abort();
       const u=new URL(q.url()), par=Object.fromEntries(u.searchParams), body=q.postData(), e={parameter:par,postData:body?{contents:body}:undefined}; const l=g.ctx.LMS_tryHandle_(e); let t;
-      if(l)t=l.t; else { t=JSON.stringify(platform({...par,...(body?JSON.parse(body):{})})); if(par.callback)lastCb[par.callback]=par.action, t=par.callback+'('+t+')'; }
+      if(l)t=l.t; else { t=JSON.stringify(platform({...par,...(body?JSON.parse(body):{})})); if(par.callback)lastCb[par.callback]=(lastCb[par.callback]?lastCb[par.callback]+' + ':'')+(par.range||par.action), t=par.callback+'('+t+')'; }
       rt.fulfill({status:200,headers:{'access-control-allow-origin':'*'},contentType:par.callback?'text/javascript':'application/json',body:t}); });
     await p.goto(url); await p.waitForSelector('#splash',{state:'detached',timeout:20000}).catch(()=>{});
     await p.click(`.rtab:nth-child(${tab})`); await p.fill('#inpId',id); await p.fill('#inpPh','demo'); await p.click('#lbtn'); await p.waitForSelector('#appShell',{state:'visible',timeout:20000}); return p; }

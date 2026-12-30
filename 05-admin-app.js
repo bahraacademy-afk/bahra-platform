@@ -44,7 +44,7 @@ function showAPage(pg,el,opts){
   const keepY=(opts&&opts.keepScroll&&sc)?sc.scrollTop:null;
   const paint=()=>{try{
     mc.innerHTML=aPgs[pg]?aPgs[pg]():pageMissing(pg,"showAPage('overview',null)");
-    renderThemeRibbon();
+    renderThemeRibbon(); markPainted_();
     if(!quiet)animCards();
     if(currentLang==='en')translateNode(mc);
     if(keepY!=null&&sc)sc.scrollTop=keepY;
@@ -188,7 +188,7 @@ function renderKPI(grp,btn){
           <div class="kpi-card"><div style="position:absolute;top:0;left:0;right:0;height:2px;background:${k.alerts?'var(--red)':'var(--green)'}"></div><div class="kpi-val" style="color:${k.alerts?'var(--red)':'var(--green)'}">${k.alerts}</div><div class="kpi-lbl">حالات حرجة</div></div>
         </div>
       </div>
-      <div style="font-size:12px;color:var(--muted);margin:16px 0 10px;font-weight:700">مؤشرات تفصيلية — الشعبة ${grp}</div>
+      <div style="font-size:12px;color:var(--muted);margin:16px 0 10px;font-weight:700">مؤشرات تفصيلية — الشعبة ${esc(grp)}</div>
       ${[{l:'متوسط الدرجات',v:k.avg,s:'%'},{l:'نسبة إكمال الخطة',v:k.completionRate,s:'%'},{l:'نسبة النجاح',v:k.passRate,s:'%'},{l:'متوسط الغياب',v:k.avgAbs,s:'%',inv:true}].map(m=>`
         <div class="kpi-bar-row">
           <div class="kpi-bar-label">${m.l}</div>
@@ -205,9 +205,10 @@ window._liveDash=window._liveDash||false;
 window._liveDashTimer=window._liveDashTimer||null;
 async function refreshDash(){
   try{
-    await loadAdmin();
-    if(document.getElementById('dashUpdated')){
-      showAPage('dashboard',document.getElementById('sn-dashboard'));
+    clearSheetMemCache();                    // وإلا قرأ «المباشر» نسخة الدقيقة الماضية
+    await bootThenLoad({requireBoot:true});
+    if(document.getElementById('dashUpdated')&&!isUserEditingOrModalOpen()){
+      showAPage('dashboard',document.getElementById('sn-dashboard'),{quiet:true,keepScroll:true,skipAutoSync:true});
     }
   }catch(e){}
 }
@@ -329,7 +330,7 @@ window.crsAddMat=crsAddMat;window.crsRemoveMat=crsRemoveMat;
 function renderCrsSpecs(){
   const box=document.getElementById('crsSpecChips');if(!box)return;
   const specs=window._crsSpecs||[];
-  box.innerHTML=specs.length?specs.map((sp,i)=>`<span style="display:inline-flex;align-items:center;gap:6px;background:rgba(46,204,113,.15);color:var(--acc-g);border:1px solid rgba(46,204,113,.35);border-radius:14px;padding:4px 10px;font-size:12px;font-weight:600">${sp}<span onclick="crsRemoveSpec(${i})" style="cursor:pointer;font-weight:800;opacity:.8">✕</span></span>`).join(''):'<span style="font-size:11px;color:var(--muted)">لا توجد تخصصات — المقرر عام</span>';
+  box.innerHTML=specs.length?specs.map((sp,i)=>`<span style="display:inline-flex;align-items:center;gap:6px;background:rgba(46,204,113,.15);color:var(--acc-g);border:1px solid rgba(46,204,113,.35);border-radius:14px;padding:4px 10px;font-size:12px;font-weight:600">${esc(sp)}<span onclick="crsRemoveSpec(${i})" style="cursor:pointer;font-weight:800;opacity:.8">✕</span></span>`).join(''):'<span style="font-size:11px;color:var(--muted)">لا توجد تخصصات — المقرر عام</span>';
 }
 /* التأشير هو المصدر — ونُبقي crsAddSpec للتوافق مع أي نداء قديم */
 function planSpecFilter(v){
@@ -445,7 +446,9 @@ async function deleteCurrentCourse(code,course){
 window.deleteCurrentCourse=deleteCurrentCourse;
 // تحديد/إلغاء كل طلاب شعبة
 function toggleGrpStudents(grp,checked){
-  document.querySelectorAll('.grp-'+grp).forEach(cb=>cb.checked=checked);
+  // مقارنة لا مُحدِّد CSS: «102.0» أو شعبة فيها مسافة كانت تكسره فلا يُحدَّد أحد
+  const cls='grp-'+grp;
+  document.querySelectorAll('.enr-student-cb').forEach(cb=>{ if(cb.className.indexOf(cls)>-1&&(' '+cb.className+' ').indexOf(' '+cls+' ')>-1)cb.checked=checked; });
   updateEnrCounts();
 }
 // تحديث عدّادات المحددين
@@ -740,7 +743,7 @@ async function arcPreview(){
   if(msg){msg.style.color='var(--muted)';msg.textContent='جاري المعاينة…';}
   const parts=arcPickedParts();
   if(!parts){ if(msg){msg.style.color='var(--acc-y)';msg.textContent='اختر جزءاً واحداً على الأقل';} return; }
-  const r=await callWrite('archiveHalf',{records:[{term,dry:true,parts}]}).catch(()=>null);
+  const r=await callWrite('archiveHalf',{records:[{term,dry:true,parts}]},{dry:true}).catch(()=>null);
   if(!r||r.status!=='ok'){
     if(msg){msg.style.color='var(--acc-r)';msg.textContent='تعذّرت المعاينة: '+attErrMsg(r&&r.msg,r&&r.hint);}
     return;
@@ -934,6 +937,7 @@ function allHalves(){
   };
   (allCourses||[]).forEach(c=>add(c.half,'live'));
   (typeof courses!=='undefined'?courses:[]).forEach(c=>add(c.half,'live'));
+  if(role==='t')(students||[]).forEach(c=>add(c.half,'live'));
   if(typeof absenceRows!=='undefined'&&Array.isArray(absenceRows))
     for(let i=1;i<absenceRows.length;i++)add(absenceRows[i][7],'live');
   (lessonPreps||[]).forEach(p=>add(p.term,'live'));
@@ -1016,7 +1020,7 @@ async function linkPrepTerms(){
   if(role!=='a'){showToast('هذا الإجراء للإدارة','w');return;}
   showToast('جاري فحص التحاضير...','i');
   let pv=null;
-  try{ pv=await callWrite('linkPrepTerms',{records:[{dry:true}]}); }catch(e){ pv=null; }
+  try{ pv=await callWrite('linkPrepTerms',{records:[{dry:true}]},{dry:true}); }catch(e){ pv=null; }
   const rp=pv&&pv.report;
   if(!pv||(pv.status&&pv.status!=='ok')||!rp){
     showToast('تعذّر الفحص — تأكد من نشر نسخة الخادم الجديدة','e'); return;
@@ -1060,7 +1064,7 @@ async function linkReqTerms(){
   if(role!=='a'){showToast('هذا الإجراء للإدارة','w');return;}
   showToast('جاري فحص الطلبات...','i');
   let pv=null;
-  try{ pv=await callWrite('linkReqTerms',{records:[{dry:true}]}); }catch(e){ pv=null; }
+  try{ pv=await callWrite('linkReqTerms',{records:[{dry:true}]},{dry:true}); }catch(e){ pv=null; }
   const rp=pv&&pv.report;
   if(!pv||(pv.status&&pv.status!=='ok')||!rp){
     showToast('تعذّر الفحص — تأكد من نشر نسخة الخادم الجديدة','e'); return;
@@ -1141,7 +1145,10 @@ async function endTerm(){
     if(res.ungraded)setTimeout(()=>showToast(
       `ℹ️ ${res.ungraded} مادة حُفِظت بلا درجة — تلقاها في «تسجيل جماعي» بوسم «بلا درجة مرصودة» لو احتجت إعادتها`,'i'),1600);
     loadAdmin().then(()=>showAPage('manage_courses',document.getElementById('sn-manage_courses'))).catch(()=>{});
-  }catch(e){showToast('تعذّر إنهاء النصف المجزأ — جرب مرة أخرى','e');}
+  }catch(e){
+    showToast('⚠️ انقطع الردّ أثناء الإنهاء — نحدّث البيانات، تأكد من حالة المواد قبل الإعادة','w');
+    window._dirtySync=true; scheduleAutoRefresh_(1500);
+  }
 }
 window.endTerm=endTerm;
 
@@ -1258,7 +1265,12 @@ async function enrollBatch(){
     if(coFail.length)setTimeout(()=>showToast('⚠️ التسجيل تمّ، لكن ما انحفظ المشاركون في: '+coFail.join('، ')+' — أعد تحديدهم','w'),1500);
     Promise.all([loadAdmin(),loadCoTrainers().catch(()=>{})])
       .then(()=>showAPage('manage_courses',document.getElementById('sn-manage_courses'))).catch(()=>{});
-  }catch(e){showToast('تعذّر التسجيل — جرب مرة أخرى','e');}
+  }catch(e){
+    /* الدفعة قد تكون وصلت والردّ تأخّر: نعيد قراءة السجل ليرى ما سُجِّل فعلاً،
+       و«مسجّل حالياً» يُتخطّى تلقائياً عند الإعادة فلا يتكرّر أحد. */
+    showToast('⚠️ انقطع الردّ أثناء التسجيل — نحدّث السجل الآن، راجعه ثم أعد لمن لم يُسجَّل','w');
+    window._dirtySync=true; scheduleAutoRefresh_(1500);
+  }
 }
 // الشعبة المختارة حالياً في صفحة التسجيل الجماعي
 function selGrpOf(){ return String(window._enrGrp||''); }
@@ -1416,7 +1428,10 @@ function accountModal(type,mode,data){
   document.body.appendChild(overlay);
 }
 function addAccount(type){accountModal(type,'add',{});}
-function editAccount(type,data){accountModal(type,'edit',data);}
+function editAccount(type,data){
+  if(window._fromSnap){showToast('انتظر اكتمال تحديث البيانات ثم افتح التعديل','w');return;}
+  accountModal(type,'edit',data);
+}
 async function saveAccount(type,mode){
   const g=id=>{const el=document.getElementById('acc_'+id);return el?el.value.trim():'';};
   const rec={type,id:g('id'),name:g('name'),ph:g('ph'),email:g('email'),oldId:g('oldid')||g('id')};
@@ -1491,49 +1506,8 @@ async function deleteAccount(type,id,name){
 window.addAccount=addAccount;window.editAccount=editAccount;window.deleteAccount=deleteAccount;window.saveAccount=saveAccount;
 
 /* ============ أداة تحديث الأرقام التدريبية بالجملة (قائمة 2026/2027) ============ */
-const NEW_TRAINEE_NUMS=[
-  {n:'عبد العزيز بن محسن بن ابراهيم البليهي',num:'542664'},
-  {n:'زايد بن محمد بن حميد المعبدي الحربي',num:'5428670'},
-  {n:'أصيل بن مهدى بن محمد الشاعرى',num:'5428673'},
-  {n:'موسى بن يحى بن محمد ال رفاعى الشاعرى',num:'5428676'},
-  {n:'مازن بن فيصل بن مطمي الدعدي الهذلي',num:'5430531'},
-  {n:'فهد بن نايف بن حميد الدعدي الهذلي',num:'482652'},
-  {n:'عبد الله بن عجب بن حاظر العجرشي القحطاني',num:'5430534'},
-  {n:'ابراهيم بن صالح بن عبد الله الشيخى الزهراني',num:'5430537'},
-  {n:'فيصل بن عبد الله بن عبيد المعبدي الحربي',num:'5430540'},
-  {n:'عبد المجيد بن عبد الله بن حمدان المعبدى الحربي',num:'4269625'},
-  {n:'محمد بن بندر بن محمد باسيف',num:'5442100'},
-  {n:'سعود بن عبد الله بن ذيب آل سمره الاكلبي',num:'5442097'},
-  {n:'فهد بن خالد بن سعد بني خثيم الغامدي',num:'5320387'},
-  {n:'سعد بن خالد بن سعد بني خثيم الغامدي',num:'5442106'},
-  {n:'يزيد بن عزيز بن سعد البلاهدي الحارثي',num:'5442103'},
-  {n:'عادل بن على سدران أل مخيط العماري',num:'5446240'},
-  {n:'ثامر بن محمد بن عبد الغني الذويبي الدعدي',num:'5442109'},
-  {n:'سالم بن صالح بن ثواب المعبدي',num:'5442094'},
-  {n:'عبد العزيز ماجد عبد الواحد الانصاري',num:'5967080'},
-  {n:'راشد ضيف الله عبد الله الحضرمي',num:'4140767'},
-  {n:'سعيد عثمان محمد البرناوي',num:'5964723'},
-  {n:'تركي أحمد مسلم المالكي',num:'5964503'},
-  {n:'محمد احمد محمد مهدي',num:'5964461'},
-  {n:'سعيد صالح سعيد الزهراني',num:'3246737'},
-  {n:'محمد عبد الله جروان المطيري',num:'5964137'},
-  {n:'علي عبيد علي ابو عروق',num:'5964124'},
-  {n:'رائد احمد رشيد الرشيدي',num:'5964005'},
-  {n:'اسعد ماجد عبد الواحد الانصاري',num:'5963957'},
-  {n:'أحمد سعد حسن الزهراني',num:'5963885'},
-  {n:'عبدالله محمد احمد باخشوين',num:'7332821'},
-  {n:'عبد الرحمن محمد جزاء الحربي',num:'7332835'},
-  {n:'فارس خالد ابراهيم شامى',num:'7332856'},
-  {n:'حسام عبيدالله شريميط المعبدي',num:'7332887'},
-  {n:'احمد سعيد احمد الغامدي',num:'7332902'},
-  {n:'عبدالله مصطفى ادريس برناوي',num:'7332917'},
-  {n:'فوارس فهد طه نتو',num:'7332968'},
-  {n:'محمد نواف موسى هزازي',num:'7333052'},
-  {n:'ماهر عبدالرحمن محمد ال محبه الشهري',num:'4611659'},
-  {n:'محمد هانى محمد باسيف',num:'7333088'},
-  {n:'ريان بندر محمد باسيف',num:'7333099'},
-  {n:'عبدالاله عبدالله عبدالوهاب زيني',num:'46116512'}
-];
+/* 🔒 كانت هنا قائمة أسماء متدربين وأرقامهم مكتوبة داخل الملف — والموقع
+   عام فيقرؤها أي زائر. تُلصق القائمة الآن من الإكسل وقت الحاجة ولا تُحفظ في الكود. */
 // مفتاح اسم متسامح: يزيل التشكيل و«بن/بنت» والألقاب والفراغات ويوحّد الحروف
 function _nk(v){
   let t=String(v||'').trim();
@@ -1627,10 +1601,9 @@ function openUpdateNumbers(){
     </div>
     <div id="updNumPasteBox" hidden>
       <div style="font-size:12px;color:var(--muted);margin-bottom:6px">سطر لكل متدرب: <b>الاسم</b> ثم الرقم الجديد، أو <b>الرقم الحالي</b> ثم الرقم الجديد — الفاصل جدولة أو فاصلة (انسخ عمودين من الإكسل مباشرة).</div>
-      <textarea id="updNumPaste" placeholder="سعيد صالح سعيد الزهراني&#9;7001234&#10;5964137&#9;7005678" style="width:100%;min-height:96px;padding:11px 13px;border:1px solid var(--border);border-radius:10px;background:var(--card2);color:var(--text);font-family:'Tajawal',sans-serif;font-size:13.5px;box-sizing:border-box;direction:rtl"></textarea>
+      <textarea id="updNumPaste" placeholder="اسم المتدرب كاملاً&#9;7001234&#10;7000001&#9;7005678" style="width:100%;min-height:96px;padding:11px 13px;border:1px solid var(--border);border-radius:10px;background:var(--card2);color:var(--text);font-family:'Tajawal',sans-serif;font-size:13.5px;box-sizing:border-box;direction:rtl"></textarea>
       <div class="ctl-row" style="margin:8px 0 10px">
         <button class="btn btn-b" onclick="applyNumPaste()">⬇️ عبّئ الأرقام من اللصق</button>
-        <button class="btn btn-out" onclick="loadSavedNumList()" title="لقطة قديمة محفوظة داخل البرنامج">📦 القائمة المحفوظة (${NEW_TRAINEE_NUMS.length} اسم · قديمة)</button>
       </div>
     </div>
     <div id="updNumHead"></div>
@@ -1751,12 +1724,6 @@ function applyNumPaste(){
   showToast((noMatch.length||bad.length)?('⚠️ '+msg):('✅ '+msg),(noMatch.length||bad.length)?'w':'s');
   if(noMatch.length)setTimeout(()=>showToast('ما طابق: '+noMatch.slice(0,4).join('، '),'i'),900);
 }
-function loadSavedNumList(){
-  if(!confirm('القائمة المحفوظة لقطة قديمة من ٢٠٢٦/٢٠٢٧ — إن كنت أدخلت أرقاماً أحدث منها ستقترح إرجاعها للقديم.\n\nتحميلها في صندوق اللصق لتراجعها؟'))return;
-  const t=document.getElementById('updNumPaste');
-  if(t){ t.value=NEW_TRAINEE_NUMS.map(o=>o.n+'\t'+o.num).join('\n');
-    const b=document.getElementById('updNumPasteBox'); if(b)b.hidden=false; }
-}
 async function applyUpdateNumbers(){
   const rows=window._updNum||[];
   const recs=[...document.querySelectorAll('.updnum-cb:checked')].map(cb=>rows[+cb.dataset.idx]).filter(Boolean)
@@ -1778,13 +1745,13 @@ async function applyUpdateNumbers(){
     const r=(res&&res.result)||{};
     showToast(`✅ تم تحديث ${recs.length} رقم — مركزي ${r.central||0} · سجل ${r.records||0} · غياب ${r.absence||0}`,'s');
     document.getElementById('updNumModal')?.remove();
-    await loadAdmin();
+    await loadAdmin().catch(()=>{});
     showAPage('accounts',document.getElementById('sn-accounts'));
   }catch(e){showToast('تعذّر التحديث — جرب مرة أخرى','e');}
 }
 window.renderUpdNumRows=renderUpdNumRows;window.updNumEdit=updNumEdit;window.applyNumPaste=applyNumPaste;
 window.toggleNumPaste=toggleNumPaste;window.resetUpdNums=resetUpdNums;
-window.loadSavedNumList=loadSavedNumList;
+
 window.openUpdateNumbers=openUpdateNumbers;window.applyUpdateNumbers=applyUpdateNumbers;
 
 /* ============================================================
@@ -1917,7 +1884,7 @@ async function relinkRun(oldId,newId,label){
     if(!moved){showToast('⚠️ ما انتقل شي — غالباً البيانات المعروضة قديمة. حدّث الصفحة وأعد المحاولة','w');return;}
     showToast(`✅ رجعت بيانات ${String(tgt.name||'').split(' ').slice(0,2).join(' ')} — سجل ${r.records||0} · غياب ${r.absence||0} · طلبات ${r.requests||0}`,'s');
     document.getElementById('relinkModal')?.remove();
-    await loadAdmin();
+    await loadAdmin().catch(()=>{});
     showAPage('accounts',document.getElementById('sn-accounts'));
   }catch(e){showToast('تعذّر الربط — جرب مرة أخرى','e');}
 }
@@ -2937,7 +2904,7 @@ function openTVMode(){
     if(window._tvTimer)clearInterval(window._tvTimer);
     window._tvTimer=setInterval(async()=>{
       if(!document.getElementById('tvMode')||tv.style.display==='none'){clearInterval(window._tvTimer);return;}
-      try{await loadAdmin();tv.innerHTML='<button class="tv-close" onclick="closeTVMode()" title="خروج (ESC)">✕</button>'+buildTVContent();}catch(e){}
+      try{clearSheetMemCache();await bootThenLoad({requireBoot:true});tv.innerHTML='<button class="tv-close" onclick="closeTVMode()" title="خروج (ESC)">✕</button>'+buildTVContent();}catch(e){}
     },30000);
     document.addEventListener('keydown',tvEscHandler);
   }catch(e){
@@ -3004,10 +2971,23 @@ async function admAttDelSession(si){
   if(!confirm('حذف الجلسة كاملة: '+s.course+' — '+s.date+' ('+s.students.length+' سجل)؟'))return;
   await admAttDelete(s.students.map(st=>({sid:st.sid,code:st.code||s.code||'',course:s.course,date:s.date,term:s.term||''})));
 }
+async function deleteAbsenceRecs_(recs){
+  let deleted=0;
+  const parts=[]; let cur=[];
+  recs.forEach(r=>{ cur.push(r); if(encodeURIComponent(JSON.stringify(cur)).length>JSONP_MAX_DATA&&cur.length>1){cur.pop();parts.push(cur);cur=[r];} });
+  if(cur.length)parts.push(cur);
+  for(const p of parts){
+    const r=await jsonpCall({action:'deleteDailyAbsence',data:JSON.stringify(p)});
+    if(r&&r.status&&r.status!=='ok')return Object.assign({},r,deleted?{hint:(r.hint||r.msg||'')+' — حُذف '+deleted+' سجلاً قبل التوقف'}:{});
+    deleted+=(r&&+r.deleted)||0;
+  }
+  return {status:'ok',deleted};
+}
 async function admAttDelete(recs){
   showToast('جاري الحذف...','i');
   try{
-    const res=await jsonpCall({action:'deleteDailyAbsence',data:JSON.stringify(recs)});
+    // دفعات: حذف جلسة كاملة برابط واحد كان يتجاوز طوله المسموح فيفشل
+    const res=await deleteAbsenceRecs_(recs);
     if(res&&res.status&&res.status!=='ok'){showToast('❌ تعذّر الحذف: '+attErrMsg(res.msg,res.hint),'e');return;}
     showToast('✅ تم الحذف ('+((res&&res.deleted)||0)+' سجل)','s'); await admAttReload();
   }catch(e){showToast('تعذّر الحذف — جرب مرة أخرى','e');}
@@ -3039,12 +3019,12 @@ function coursesCurrentBody(){
     <div data-listwrap>
     ${searchBoxHTML('ابحث عن مقرر أو رمز أو مدرب...')}
     <div class="gtable"><table>
-      <thead><tr><th>المقرر</th><th>الرمز</th><th>المدرب</th><th>الشعب</th><th>عدد المتدربين</th><th>متوسط الدرجات</th><th>متوسط الغياب</th><th>غياب 25%+</th><th>إجراءات</th></tr></thead>
+      <thead><tr><th>المقرر</th><th>الرمز</th><th>المدرب</th><th>الشعب</th><th>عدد المتدربين</th><th>متوسط الدرجات</th><th>متوسط الغياب</th><th>غياب ${ACAD_CFG.absDeprive}%+</th><th>إجراءات</th></tr></thead>
       <tbody>${courses.map(c=>{
         const n=c.students.length;
         const avg=avgScoredNum(c.students);
         const avgAbs=Math.round(c.students.reduce((a,s)=>a+(s.abs||0),0)/n);
-        const banned=c.students.filter(s=>(s.abs||0)>=25).length;
+        const banned=c.students.filter(s=>isDeprived(s.abs)).length;
         const grpsLbl=[...c.grps].sort().join('، ');
         return `<tr style="cursor:pointer" onclick="showCourseDetail('${jsq(c.course)}')">
           <td style="font-weight:700;color:var(--acc-b)">${esc(c.course)}</td>
@@ -3053,7 +3033,7 @@ function coursesCurrentBody(){
           <td>${grpsLbl||'-'}</td>
           <td style="text-align:center;font-weight:700">${n}</td>
           <td><span class="pill ${pillClass(avg)}">${avg}%</span></td>
-          <td><span style="color:${avgAbs>=25?'var(--red)':avgAbs>=15?'var(--gold)':'var(--muted)'}">${avgAbs}%</span></td>
+          <td><span style="color:${isDeprived(avgAbs)?'var(--red)':avgAbs>=15?'var(--gold)':'var(--muted)'}">${avgAbs}%</span></td>
           <td style="text-align:center">${banned?`<span style="color:var(--acc-r);font-weight:700">${banned}</span>`:'0'}</td>
           <td><button type="button" class="btn btn-sm" style="background:#cf1f2f;color:#fff;white-space:nowrap" title="حذف تسجيلات هذه المادة الحالية، مع بقاء الخطة والسجلات السابقة" aria-label="حذف المادة الحالية ${escAttr(c.course)}" onclick="event.stopPropagation();deleteCurrentCourse('${jsq(c.code)}','${jsq(c.course)}')">🗑️ حذف المادة الحالية</button></td>
         </tr>`;
@@ -3119,7 +3099,7 @@ const aPgs={
     let body='';
     if(tab==='plan'){
       // إدارة الخطة الدراسية (المقررات)
-      const specChip=sp=>String(sp||'').split(/[|,؛;]/).map(x=>x.trim()).filter(Boolean).map(x=>`<span style="display:inline-block;background:rgba(106,184,247,.12);color:var(--acc-b);border-radius:10px;padding:2px 8px;font-size:10px;margin:1px">${x}</span>`).join('')||'<span style="color:var(--muted);font-size:11px">عام</span>';
+      const specChip=sp=>String(sp||'').split(/[|,؛;]/).map(x=>x.trim()).filter(Boolean).map(x=>`<span style="display:inline-block;background:rgba(106,184,247,.12);color:var(--acc-b);border-radius:10px;padding:2px 8px;font-size:10px;margin:1px">${esc(x)}</span>`).join('')||'<span style="color:var(--muted);font-size:11px">عام</span>';
       const matBadge=c=>{const n=parseMaterials(c.matTheory).length,p=parseMaterials(c.matPractical).length;const parts=[];if(n)parts.push('📘'+n);if(p)parts.push('🔧'+p);return parts.length?`<span style="background:rgba(46,204,113,.15);color:var(--acc-g);border-radius:10px;padding:2px 8px;font-size:10px">${parts.join(' ')}</span>`:'<span style="color:var(--muted);font-size:11px">—</span>';};
       /* 🎓 تصفية الخطة بالتخصص — صفٌّ واحد لكل مقرر، وdata-sp تُستعمل
          في التصفية الفورية بلا إعادة رسم الصفحة. */
@@ -3502,7 +3482,7 @@ const aPgs={
       <div class="mcard ${avgAll>=80?'mc-g':avgAll>=60?'mc-y':'mc-r'}" onclick="showOverallStat('avg')" style="cursor:pointer"><div class="micon">📊</div><div class="mnum ${avgAll>=80?'cg':avgAll>=60?'cy':'cr'}" data-target="${avgAll}" data-suffix="%">${avgAll}%</div><div class="mlbl">متوسط الإنجاز</div></div>
       <div class="mcard mc-g" onclick="showOverallStat('excellent')" style="cursor:pointer"><div class="micon">⭐</div><div class="mnum cg" data-target="${excellentCount}">${excellentCount}</div><div class="mlbl">متفوقون (90%+)</div></div>
       <div class="mcard ${passRate>=70?'mc-g':'mc-y'}" onclick="showOverallStat('pass')" style="cursor:pointer"><div class="micon">✅</div><div class="mnum ${passRate>=70?'cg':'cy'}" data-target="${passRate}" data-suffix="%">${passRate}%</div><div class="mlbl">نسبة النجاح</div></div>
-      <div class="mcard ${bannedCount?'mc-r':'mc-g'}" onclick="showOverallStat('deprived')" style="cursor:pointer"><div class="micon">⚠️</div><div class="mnum ${bannedCount?'cr':'cg'}" data-target="${bannedCount}">${bannedCount}</div><div class="mlbl">غياب مرتفع (25%+) · درجاتهم محسوبة</div></div>
+      <div class="mcard ${bannedCount?'mc-r':'mc-g'}" onclick="showOverallStat('deprived')" style="cursor:pointer"><div class="micon">⚠️</div><div class="mnum ${bannedCount?'cr':'cg'}" data-target="${bannedCount}">${bannedCount}</div><div class="mlbl">غياب مرتفع (${ACAD_CFG.absDeprive}%+) · درجاتهم محسوبة</div></div>
     </div>
 
     <div class="stitle">📊 التحليل البياني</div>
@@ -3591,7 +3571,7 @@ const aPgs={
         <td><span class="pill ${pillClass(s.avg)}">${s.avg}%</span></td>
         <td><span style="font-weight:700;color:${gpaColor(s.gpa)}">${s.gpa.toFixed(2)}</span></td>
         <td>${s.coursesCount}</td>
-        <td><span style="color:${s.avgAbs>=25?'var(--red)':s.avgAbs>=15?'var(--gold)':'var(--muted)'}">${s.avgAbs}%</span></td>
+        <td><span style="color:${isDeprived(s.avgAbs)?'var(--red)':s.avgAbs>=15?'var(--gold)':'var(--muted)'}">${s.avgAbs}%</span></td>
       </tr>`).join('')||'<tr><td colspan="7" style="text-align:center;color:var(--muted)">لا يوجد متدربون نشطون</td></tr>'}</tbody>
     </table></div>
 
@@ -3698,7 +3678,7 @@ const aPgs={
           <button class="sch-tr-btn" onclick="event.stopPropagation();openSchTrainers('${jsq(g)}','${jsq(slot)}')"
             title="مدربو هذه الحصة">👥 ${schTrainerList(c.trainer).length||0}</button>
           <select class="sch-room" aria-label="القاعة" title="القاعة" onclick="event.stopPropagation()" onchange="schSetRoom('${jsq(g)}','${jsq(slot)}',this.value)">
-            ${LABS.map(l=>`<option value="${l}" ${c.room===l?'selected':''}>${l}</option>`).join('')}
+            ${LABS.includes(c.room)?'':`<option value="${escAttr(c.room||'')}" selected>${esc(c.room||'— بلا قاعة —')}</option>`}${LABS.map(l=>`<option value="${l}" ${c.room===l?'selected':''}>${l}</option>`).join('')}
           </select>
         </div>`:'<span class="sch-empty">+</span>'}
       </td>`;
@@ -3724,12 +3704,13 @@ const aPgs={
       }).join('');
       // عدّ الحصص الموزّعة لكل مادة (لمعرفة المتبقي)
       const placedByCode={};
-      Object.values(schedule[g]||{}).forEach(c=>{const k=normCode(c.code)||c.course;placedByCode[k]=(placedByCode[k]||0)+1;});
+      // بالاسم: تبويب «الجدول» لا يحفظ الرمز، فكان العدّاد يعود «0» بعد كل تحميل
+      Object.values(schedule[g]||{}).forEach(c=>{const k=cnk_(c.course);placedByCode[k]=(placedByCode[k]||0)+1;});
       const palette=cListInfo.length?`
         <div class="sch-palette">
           <div class="sch-pal-title">📚 مواد ${gLbl} — اسحبها للحصص</div>
           ${cListInfo.map(c=>{
-            const k=normCode(c.code)||c.course;
+            const k=cnk_(c.course);
             const placed=placedByCode[k]||0;
             const remaining=Math.max(0,c.sessions-placed);
             const done=remaining===0;
@@ -3796,17 +3777,17 @@ const aPgs={
     <div class="sch-controls">
       ${selectorCfg}
       <div class="sch-cfg"><label>عدد الأيام</label>
-        <input type="number" aria-label="عدد أيام الأسبوع" title="عدد أيام الأسبوع" min="1" max="5" value="${schedConfig.daysCount}" onchange="schedConfig.daysCount=parseInt(this.value)||5;schReflow()"></div>
+        <input type="number" aria-label="عدد أيام الأسبوع" title="عدد أيام الأسبوع" min="1" max="5" value="${schedConfig.daysCount}" onchange="schedConfig.daysCount=parseInt(this.value)||5;schTouch();schReflow()"></div>
       <div class="sch-cfg"><label>حصص باليوم</label>
-        <input type="number" aria-label="عدد الحصص في اليوم" title="عدد الحصص في اليوم" min="1" max="8" value="${P}" onchange="schedConfig.periodsPerDay=parseInt(this.value)||5;schReflow()"></div>
+        <input type="number" aria-label="عدد الحصص في اليوم" title="عدد الحصص في اليوم" min="1" max="8" value="${P}" onchange="schedConfig.periodsPerDay=parseInt(this.value)||5;schTouch();schReflow()"></div>
       <div class="sch-cfg"><label>ساعة الحصة</label>
-        <input type="number" aria-label="مدة الحصة بالساعات" title="مدة الحصة بالساعات" min="1" max="6" step="0.5" value="${schedConfig.periodHours}" onchange="schedConfig.periodHours=parseFloat(this.value)||2;schReflow()"></div>
+        <input type="number" aria-label="مدة الحصة بالساعات" title="مدة الحصة بالساعات" min="1" max="6" step="0.5" value="${schedConfig.periodHours}" onchange="schedConfig.periodHours=parseFloat(this.value)||2;schTouch();schReflow()"></div>
       <div class="sch-cfg"><label>بداية الدوام</label>
-        <input type="number" aria-label="ساعة البداية" title="ساعة البداية" min="6" max="14" step="0.5" value="${schedConfig.startHour}" onchange="schedConfig.startHour=parseFloat(this.value)||8;schReflow()"></div>
+        <input type="number" aria-label="ساعة البداية" title="ساعة البداية" min="6" max="14" step="0.5" value="${schedConfig.startHour}" onchange="schedConfig.startHour=parseFloat(this.value)||8;schTouch();schReflow()"></div>
       <div class="sch-cfg"><label>بداية الاستراحة</label>
-        <input type="number" min="9" max="15" step="0.5" value="${schedConfig.breakStart}" title="وقت بداية الاستراحة (12 = الظهر)" onchange="schedConfig.breakStart=parseFloat(this.value)||12;schReflow()"></div>
+        <input type="number" min="9" max="15" step="0.5" value="${schedConfig.breakStart}" title="وقت بداية الاستراحة (12 = الظهر)" onchange="schedConfig.breakStart=parseFloat(this.value)||12;schTouch();schReflow()"></div>
       <div class="sch-cfg"><label>مدة الاستراحة (ساعة)</label>
-        <input type="number" aria-label="مدة الاستراحة بالساعات" title="مدة الاستراحة بالساعات" min="0.5" max="3" step="0.5" value="${schedConfig.breakHours}" onchange="schedConfig.breakHours=parseFloat(this.value)||1;schReflow()"></div>
+        <input type="number" aria-label="مدة الاستراحة بالساعات" title="مدة الاستراحة بالساعات" min="0.5" max="3" step="0.5" value="${schedConfig.breakHours}" onchange="schedConfig.breakHours=parseFloat(this.value)||1;schTouch();schReflow()"></div>
       ${genBtn}
       <button class="btn btn-g" onclick="saveSchedule()">💾 حفظ الجدول</button>
       <button class="btn btn-out" onclick="openSchedPrintOptions()">🖨️ طباعة تقرير</button>
@@ -3918,7 +3899,7 @@ const aPgs={
       <div class="mcard mc-y" onclick="showRepDetail('avg')" style="cursor:pointer"><div class="micon">📊</div><div class="mnum cy">${avg}%</div><div class="mlbl">متوسط عام</div></div>
       <div class="mcard mc-g" onclick="showRepDetail('completed')" style="cursor:pointer"><div class="micon">✅</div><div class="mnum cg">${completed}</div><div class="mlbl">مقررات مكتملة الرصد</div></div>
       <div class="mcard mc-b" onclick="showRepDetail('trainers')" style="cursor:pointer"><div class="micon">👨‍🏫</div><div class="mnum cb">${current.length}</div><div class="mlbl">مدرب حالي</div></div>
-      <div class="mcard mc-r" onclick="showRepDetail('deprived')" style="cursor:pointer"><div class="micon">⚠️</div><div class="mnum cr">${deprived}</div><div class="mlbl">متدرب بغياب مرتفع (25%+)</div></div>
+      <div class="mcard mc-r" onclick="showRepDetail('deprived')" style="cursor:pointer"><div class="micon">⚠️</div><div class="mnum cr">${deprived}</div><div class="mlbl">متدرب بغياب مرتفع (${ACAD_CFG.absDeprive}%+)</div></div>
     </div>
     <div class="stitle">🟢 المدربون الحاليون (${current.length}) <span style="font-size:12px;color:var(--muted);font-weight:400">(اضغط للتفاصيل)</span></div>
     <div class="gtable"><table><thead><tr><th>المدرب</th><th>عدد المتدربين</th><th>متوسط الدرجات</th><th>اشعارات</th></tr></thead><tbody>${current.length?current.map(t=>rowFor(t,false)).join(''):'<tr><td colspan="4" style="text-align:center;color:var(--muted)">لا يوجد مدربون حاليون</td></tr>'}</tbody></table></div>
@@ -3958,7 +3939,7 @@ const aPgs={
       <button class="btn" style="background:#0a7d34;color:#fff" onclick="(function(){const v=document.getElementById('rep-student').value;if(!v){showToast('اختر متدرب أولاً','w');return}printStudentIntro(v)})()">📄 اطبع إفادة تعريف</button>
     </div>
     <div class="stitle" style="margin-top:24px">⚠️ إنذارات الغياب (10%+)</div>
-    <div class="alert aw"><span class="aicon">📩</span>خطاب إنذار رسمي قابل للطباعة، مع خيار إرساله مباشرة لإيميل المتدرب — حسب التدرّج (10% إنذار أول · 20% ثانٍ · 25% غياب مرتفع — بلا حرمان)</div>
+    <div class="alert aw"><span class="aicon">📩</span>خطاب إنذار رسمي قابل للطباعة، مع خيار إرساله مباشرة لإيميل المتدرب — حسب التدرّج (${ACAD_CFG.absWarn1}% إنذار أول · ${ACAD_CFG.absWarn2}% ثانٍ · ${ACAD_CFG.absDeprive}% غياب مرتفع — بلا حرمان)</div>
     <div class="ctl-row">
       <select id="warn-student" aria-label="اختر المتدرب للإنذار" title="المتدرب">
         <option value="">— اختر متدرب لديه غياب مرتفع —</option>
@@ -4407,7 +4388,7 @@ const MAIL_DAYS=['الأحد','الاثنين','الثلاثاء','الأربع�
 const MAIL_DESC={
   otp:'(معطّل حالياً) الرمز الذي يصل المستخدم عند تسجيل الدخول بخطوتين',
   warn:'خطاب الإنذار الرسمي الذي ترسله يدوياً من صفحة التقارير',
-  absence:'الإشعار التلقائي عند بلوغ نسبة الغياب 10% / 20% / 25%',
+  absence:'الإشعار التلقائي عند بلوغ حدود الغياب المعتمدة',
   grade:'الإشعار التلقائي عند نزول الدرجة النهائية عن الحد',
   perf:'رسالة «حسّن درجتك» للبنود الأقل من حد التنبيه',
   reqNew:'بريد يصل مقدّم الطلب فور إرساله',
@@ -5382,6 +5363,25 @@ function filterListClear(btn){ const inp=btn.parentElement.querySelector('input'
 function searchBoxHTML(ph){ return `<div class="list-search"><span class="ls-ico">🔍</span><input type="text" placeholder="${ph||'ابحث...'}" oninput="filterList(this)"><span class="ls-clear" onclick="filterListClear(this)">✕</span></div>`; }
 
 // ===== LOGOUT =====
+/* 🔒 كل ما قُرئ بحساب يُمحى بخروجه: كانت الطلبات والجدول والغياب ودليل
+   الموظفين تبقى في الذاكرة لمن يدخل بعده من الجهاز نفسه. */
+function resetAppState_(){
+  if(_AUTO_SYNC_TIMER){clearTimeout(_AUTO_SYNC_TIMER);_AUTO_SYNC_TIMER=null;}
+  try{ if(window._liveDash){stopLiveDash();window._liveDash=false;} closeTVMode(); }catch(e){}
+  user=null;currentUser=null;
+  courses=[];students=[];allCourses=[];catalog=[];graduates=[];trainersDB=[];adminsDB=[];
+  requests=[];news=[];attachments=[];lessonPreps=[];specsDB=[];delegations=[];coTrainers=[];depExceptions=[];
+  schedule={};_schedDirty=false;_schedLoaded=false;
+  rubrics={};gradeDetails=[];buildAbsenceMaps([]);
+  files={};attendanceData={};gradesData={};attMarks={};
+  dropReadCaches_();_sheetLastGood.clear();
+  try{ _gradArc=null; ARCHIVE={}; }catch(e){}
+  window._dirtySync=false;window._pendingRepaint=false;window._fromSnap=false;
+  _loadedEpoch=-1;_lastSig='';_syncFails=0;
+  ['_curPg','_attSelDate','_attDay','_trkHalf','_reqHalf','_attSessions','_schedStu','_schedGrp','_schedSpec','_updNum'].forEach(k=>{try{delete window[k];}catch(e){}});
+  document.querySelectorAll(OVERLAY_SEL_).forEach(m=>{ if(m.parentElement===document.body&&!m.closest('#loginPage')&&m.classList.contains('modal-overlay'))m.remove(); });
+  const mc=document.getElementById('mcontent'); if(mc)mc.innerHTML='';
+}
 function doLogout(){
   clearIdleGuard();
   clearDataSnapshot();
@@ -5391,7 +5391,7 @@ function doLogout(){
   LS.removeItem('bla_token');
   LS.removeItem('bla_last_activity');
   SESSION.token='';
-  user=null;courses=[];students=[];allCourses=[];files={};attendanceData={};gradesData={};
+  resetAppState_();
   document.getElementById('appShell').style.display='none';
   document.getElementById('loginPage').style.display='flex';
   document.getElementById('inpId').value='';
@@ -5467,7 +5467,7 @@ function printRecord(){
 
 function copyLink(){
   const link=window.location.href+'#record-'+user.id;
-  navigator.clipboard.writeText(link).then(()=>showToast('تم نسخ الرابط','s')).catch(()=>showToast('تعذر النسخ','e'));
+  copyText_(link,'تم نسخ الرابط');
 }
 
 // ===== شاشة البداية =====
@@ -5520,10 +5520,11 @@ async function restoreSession(){
       // تحديث صامت بالخلفية — وإن فشل الإقلاع نُبقي النسخة المعروضة كما هي
       const refresh=bootThenLoad({requireBoot:true});
       refresh.then(()=>{
-        // إعادة رسم اللوحة الحالية بالبيانات الجديدة (بدون قفزة مزعجة)
-        try{ if(role==='s') buildStudentApp(); else if(role==='t') buildTrainerApp(); else buildAdminApp(); }catch(e){}
+        // إعادة رسم الصفحة الحالية بالبيانات الجديدة (بدون قفزة مزعجة)
+        afterBackgroundLoad_();
       }).catch(e=>{
-        if(e&&e.message==='session'){ LS.removeItem('bla_token'); location.reload(); return; }
+        if(e&&e.message==='stale')return;
+        if(e&&e.message==='session'){ sessionExpired_(); return; }
         try{ showToast('⚠️ تعذّر تحديث البيانات — المعروض من آخر نسخة محفوظة','w'); }catch(_){}
       });
       return;
@@ -5532,15 +5533,17 @@ async function restoreSession(){
     const st=document.getElementById('splashStatus');if(st)st.textContent='جاري جلب بياناتك...';
     const loadPromise=bootThenLoad();
     let _tt=null;
-    const timeout=new Promise((_,rej)=>{_tt=setTimeout(()=>rej(new Error('timeout')),25000);});
+    const timeout=new Promise((_,rej)=>{_tt=setTimeout(()=>rej(new Error('timeout')),65000);});   // الإقلاع وحده مهلته ٦٠ ثانية
     try{ await Promise.race([loadPromise,timeout]); } finally { if(_tt)clearTimeout(_tt); }
     showApp();
     hideSplash();
     initIdleGuard();
   }catch(e){
-    LS.removeItem('bla_user');
-    LS.removeItem('bla_role');
-    user=null;currentUser=null;
+    const sess=e&&e.message==='session';
+    LS.removeItem('bla_user');LS.removeItem('bla_role');LS.removeItem('bla_token');
+    SESSION.token='';user=null;currentUser=null;
+    const eb=document.getElementById('errBox');
+    if(eb){eb.style.display='block';eb.textContent=sess?'🔒 انتهت جلستك — سجّل الدخول مرة أخرى.':'تعذّر الاتصال بالخادم — تحقّق من الإنترنت ثم سجّل الدخول.';}
     const st=document.getElementById('splashStatus');if(st)st.textContent='تعذّر تحميل البيانات — جاري فتح صفحة الدخول...';
     hideSplash();
   }
