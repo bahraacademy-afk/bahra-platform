@@ -64,6 +64,10 @@ test('حفظٌ متأخر لا يعيد فتح محاولة سُلّمت',()=>{ 
   g.ctx.LMS_cleanAnswers_=(q,a)=>{ if(once){ once=false; const memo=g.ctx.LMS_MEMO; g.ok('s1','lmsExamSubmit',{id:p.attempt.id,answers:{}}); g.ctx.LMS_MEMO=memo; } return orig(q,a); };
   g.ok('s1','lmsExamAnswers',{id:p.attempt.id,answers:{}}); A.equal(g.ok('s1','lmsExams').items[0].my[0].status,'done'); });
 
+test('الاختبارات للمدرب: الإدارة تطّلع ولا تنشئ ولا تعدّل ولا تصحّح',()=>{ const g=make(), id=exam(g), p=g.ok('s1','lmsExamStart',{id}); g.ok('s1','lmsExamSubmit',{id:p.attempt.id,answers:{}});
+  for(const [a,d] of [['lmsExamSave',{secs:[sec(g,'t1','10')],title:'x',questions:[]}],['lmsExamGet',{id}],['lmsExamDelete',{id}],['lmsExamRelease',{id,on:true}],['lmsAttemptGrade',{id:p.attempt.id,marks:{}}]])deny(g.call('a1',a,d),'forbidden');
+  A.equal(g.ok('a1','lmsExams').items.length,1); A.ok(g.ok('a1','lmsExamResults',{id}).rows.length); g.ok('a1','lmsExamReview',{id:p.attempt.id}); });
+
 test('إعلان النتائج يدوياً',()=>{ const g=make(), id=exam(g,{show:'hold',questions:[{type:'tf',text:'س',ans:0,pts:1}]}), p=g.ok('s1','lmsExamStart',{id});
   A.equal(g.ok('s1','lmsExamSubmit',{id:p.attempt.id,answers:{[p.questions[0].id]:0}}).result.score,null); g.ok('t1','lmsExamRelease',{id,on:true}); A.equal(g.ok('s1','lmsExams').items[0].my[0].score,1); });
 
