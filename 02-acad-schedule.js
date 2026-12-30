@@ -398,7 +398,9 @@ const cnk_=c=>String(c==null?'':c)
 // تحميل "قاعدة الغياب" وبناء خريطة أيام الغياب لكل طالب/مادة/ترم
 async function loadAbsenceBase(){
   try{
-    const rows=await fetchSheet('قاعدة الغياب!A:H').catch(()=>null);
+    // I:J (المرسل · تاريخ الإرسال) لا يُطلبان إلا إن أرسلهما الخادم — طلب عمودٍ غير موجود يُفشل القراءة
+    const wide=((absenceRows||[])[0]||[]).length>8;
+    const rows=await fetchSheet('قاعدة الغياب!A:'+(wide?'J':'H')).catch(()=>null);
     // انقطاع القراءة لا يعني أن الغياب صفر: أبقِ آخر بيانات صحيحة بدل تصفير النسب.
     if(!Array.isArray(rows))return;
     absenceDaysMap={}; absenceDaysMapByName={}; absHeldMap_={};
