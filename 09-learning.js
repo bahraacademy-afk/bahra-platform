@@ -27,7 +27,7 @@ async function call(action,payload,ms){
     catch(_){ throw new Error('تعذّر الاتصال بالخادم — تحقّق من الإنترنت وأعد المحاولة'); }
   }
   /* خادمٌ بلا وحدة التعلّم يردّ بصيغته القديمة: لا now فيها */
-  if(!r||!r.now||r.code==='setup'){ S.setup=true; const e=new Error('هذه الخدمة لم تُفعّل على الخادم بعد'); e.code='setup'; throw e; }
+  if(!r||!r.now||r.code==='setup'){ S.setup=true; const e=new Error('هذه الخدمة غير متاحة حالياً'); e.code='setup'; throw e; }
   S.setup=false; S.skew=r.now-Date.now();
   if(r.status!=='ok'){ const e=new Error(r.msg||'تعذّر تنفيذ الطلب'); e.code=r.code; throw e; }
   return r;
@@ -63,7 +63,7 @@ const loading=()=>`<div class="lx-skel"></div><div class="lx-skel"></div>`;
 function rich(t){ return esc(t).replace(/https?:&#x2F;&#x2F;(?:(?!&quot;|&#x27;|&lt;|&gt;|&#x60;)[^\s])+/g,m=>`<a href="${m}" target="_blank" rel="noopener noreferrer nofollow">${m}</a>`); }
 const ut=(t,cls)=>`<div class="lx-text ${cls||''}" data-notx dir="auto">${rich(t)}</div>`;
 function errBox(e,retry){
-  if(e.code==='setup')return empty('🔌','هذه الخدمة جاهزة في الواجهة وتنتظر تفعيلها على الخادم'+(user.role==='a'?'<div style="font-size:12px;margin-top:8px">خطوات التفعيل في ملف backend/README.md</div>':''));
+  if(e.code==='setup')return empty('🔌',user.role==='a'?'هذه الخدمة تنتظر تفعيلها على الخادم<div style="font-size:12px;margin-top:8px">انشر نسخة Code.gs المحدّثة في Apps Script</div>':'هذه الخدمة غير متاحة حالياً');
   return empty('⚠️',esc(e.message),`<button class="btn btn-b btn-sm" onclick="${retry}">🔄 إعادة المحاولة</button>`);
 }
 function modal(title,body,foot,cls){
@@ -286,7 +286,7 @@ const grpsTxt=x=>`${esc(x.course)} · شعبة ${x.grps.map(esc).join('، ')}`;
 const hid=()=>isS()&&typeof gradesHiddenNow==='function'&&gradesHiddenNow();
 function head(ic,t,s,btn){ return `<div class="banner"><div><div class="btitle">${ic} ${t}</div><div class="bsub">${s}</div></div>${btn||''}</div>`; }
 function viewAssigns(){
-  const h=head('📤','الواجبات',isS()?'ارفع حلولك قبل الموعد وتابع درجاتك وملاحظات مدربك':'أنشئ الواجبات واستقبل الحلول وصحّحها',isS()?'':`<button class="btn btn-b" onclick="lx.aForm()">＋ واجب جديد</button>`);
+  const h=head('📤','الواجبات',isS()?'ارفع حلولك قبل الموعد وتابع درجاتك وملاحظات مدربك':'أنشئ الواجبات واستقبل الحلول وصحّحها',isS()||S.err.assigns?'':`<button class="btn btn-b" onclick="lx.aForm()">＋ واجب جديد</button>`);
   if(S.err.assigns)return h+errBox(S.err.assigns,"lx.reload('assigns')");
   const l=S.assigns; if(!l)return h+loading();
   if(!l.length)return h+empty('📭',isS()?'لا توجد واجبات حالياً':'لم تنشئ أي واجب بعد');
@@ -366,7 +366,7 @@ const secKey=s=>normCode(s.code)+'|'+nrmName(String(s.grp).replace(/[٠-٩]/g,d=
 /* ═════════ الاختبارات ═════════ */
 const QT={mcq:'اختيار من متعدد',multi:'أكثر من إجابة',tf:'صح أو خطأ',short:'إجابة قصيرة',essay:'مقالي'};
 function viewExams(){
-  const h=head('🧪','الاختبارات',isS()?'اختباراتك القادمة ونتائجك':isT()?'أنشئ اختبارات بوقت محدد وتصحيح تلقائي':'اختبارات المدربين ونتائجها — للاطلاع فقط',!isT()?'':`<button class="btn btn-b" onclick="lx.xForm()">＋ اختبار جديد</button>`);
+  const h=head('🧪','الاختبارات',isS()?'اختباراتك القادمة ونتائجك':isT()?'أنشئ اختبارات بوقت محدد وتصحيح تلقائي':'اختبارات المدربين ونتائجها — للاطلاع فقط',!isT()||S.err.exams?'':`<button class="btn btn-b" onclick="lx.xForm()">＋ اختبار جديد</button>`);
   if(S.err.exams)return h+errBox(S.err.exams,"lx.reload('exams')");
   const l=S.exams; if(!l)return h+loading();
   if(!l.length)return h+empty('📭',isT()?'لم تنشئ أي اختبار بعد':'لا توجد اختبارات حالياً');

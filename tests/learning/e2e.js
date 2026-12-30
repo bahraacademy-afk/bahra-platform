@@ -51,6 +51,8 @@ const srv=http.createServer((q,r)=>{ const f=path.join(ROOT,decodeURIComponent(q
   // الوضع النهاري + لا تمرير أفقي
   for(const pg of ['community','assigns','exams','home']){ await nav(s,pg); await s.waitForTimeout(200); A.ok(await s.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+1),'overflow '+pg); }
   await s.evaluate(()=>{document.querySelectorAll('.modal-overlay').forEach(x=>x.remove());document.body.classList.add('light-mode');}); await nav(s,'exams'); await s.waitForSelector('#lx-exams .lx-card'); await shot(s,'light-phone');
+  // خادم غير محدّث: عبارة مفهومة وبلا زر إنشاء
+  for(const [p,txt] of [[s,'غير متاحة حالياً'],[t,'غير متاحة حالياً'],[a,'Code.gs']]){ await p.evaluate(()=>{ document.querySelectorAll('.modal-overlay').forEach(x=>x.remove()); window.fetch=async()=>new Response('{"status":"error","msg":"unknown"}'); return lx.reload('exams'); }); await nav(p,'exams'); await p.waitForSelector('#lx-exams :text("'+txt+'")'); A.equal(await p.locator('#lx-exams :text("اختبار جديد")').count(),0); }
   A.deepEqual(errs,[]); console.log('E2E OK');
   }catch(e){ console.log('FAIL',e.message.slice(0,900),errs); process.exitCode=1; for(const [i,c] of br.contexts().entries())await c.pages()[0].screenshot({path:`/tmp/fail${i}.png`}); }
   await br.close(); srv.close();
