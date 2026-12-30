@@ -11,7 +11,7 @@ const MAX_FILE=8*1024*1024, ACCEPT='.pdf,.doc,.docx,.xls,.xlsx,.ppt,.pptx,.txt,.
 const ROLE={s:'متدرب',t:'مدرب',a:'إدارة'};
 const $=id=>document.getElementById(id);
 const now=()=>Date.now()+S.skew;
-const isS=()=>user&&user.role==='s';
+const isS=()=>user&&user.role==='s', isT=()=>!!user&&user.role==='t';
 
 /* ═════════ الاتصال ═════════ */
 async function call(action,payload,ms){
@@ -366,10 +366,10 @@ const secKey=s=>normCode(s.code)+'|'+nrmName(String(s.grp).replace(/[٠-٩]/g,d=
 /* ═════════ الاختبارات ═════════ */
 const QT={mcq:'اختيار من متعدد',multi:'أكثر من إجابة',tf:'صح أو خطأ',short:'إجابة قصيرة',essay:'مقالي'};
 function viewExams(){
-  const h=head('🧪','الاختبارات',isS()?'اختباراتك القادمة ونتائجك':'أنشئ اختبارات بوقت محدد وتصحيح تلقائي',isS()?'':`<button class="btn btn-b" onclick="lx.xForm()">＋ اختبار جديد</button>`);
+  const h=head('🧪','الاختبارات',isS()?'اختباراتك القادمة ونتائجك':isT()?'أنشئ اختبارات بوقت محدد وتصحيح تلقائي':'اختبارات المدربين ونتائجها — للاطلاع فقط',!isT()?'':`<button class="btn btn-b" onclick="lx.xForm()">＋ اختبار جديد</button>`);
   if(S.err.exams)return h+errBox(S.err.exams,"lx.reload('exams')");
   const l=S.exams; if(!l)return h+loading();
-  if(!l.length)return h+empty('📭',isS()?'لا توجد اختبارات حالياً':'لم تنشئ أي اختبار بعد');
+  if(!l.length)return h+empty('📭',isT()?'لم تنشئ أي اختبار بعد':'لا توجد اختبارات حالياً');
   return h+(isS()?l.slice().sort((a,b)=>(xOpen(b)-xOpen(a))||(b.closes-a.closes)):l).map(isS()?xCardS:xCardT).join('');
 }
 const xOpen=x=>(x.my.some(t=>t.status==='active')||(x.opens<=now()&&x.closes>now()&&x.my.length<x.tries))?1:0;
@@ -383,8 +383,8 @@ function xCardS(x){
 function xCardT(x){
   const n=now();
   return `<div class="lx-card"><div class="lx-row"><div class="lx-grow"><b data-notx>${esc(x.title)}</b><div class="lx-sub" data-notx>${grpsTxt(x)}</div></div>${x.status==='draft'?chip('مسودة','y'):x.opens>n?chip('يبدأ '+when(x.opens),'b'):x.closes>n?chip('مفتوح الآن','g'):chip('انتهى')}</div>
-    <div class="lx-meta"><span>⏱️ ${x.mins} دقيقة</span><span>❓ ${x.count} سؤال</span><span>${x.max} درجة</span><span>${when(x.opens)} ← ${when(x.closes)}</span>${x.manage?`<span>أدّاه ${x.took} من ${x.total}</span>${x.todo?chip(`${x.todo} بانتظار التصحيح`,'y'):''}`:`<span data-notx>أنشأه ${esc(x.by)}</span>`}</div>
-    ${x.manage?`<div class="btn-row"><button class="btn btn-b btn-sm" onclick="lx.xResults('${jsq(x.id)}',this)">📊 النتائج والتصحيح</button>${x.show==='hold'&&x.status==='published'?`<button class="btn btn-out btn-sm" onclick="lx.xRelease('${jsq(x.id)}',${!x.released},this)">${x.released?'🔒 إخفاء النتائج':'📢 إعلان النتائج'}</button>`:''}<button class="btn btn-out btn-sm" onclick="lx.xForm('${jsq(x.id)}',this)">✏️ تعديل</button><button class="btn btn-out btn-sm" onclick="lx.xDel('${jsq(x.id)}')">🗑️ حذف</button></div>`:''}</div>`;
+    <div class="lx-meta"><span>⏱️ ${x.mins} دقيقة</span><span>❓ ${x.count} سؤال</span><span>${x.max} درجة</span><span>${when(x.opens)} ← ${when(x.closes)}</span>${x.manage?`<span>أدّاه ${x.took} من ${x.total}</span>${x.todo?chip(`${x.todo} بانتظار التصحيح`,'y'):''}${isT()?'':`<span data-notx>المدرب: ${esc(x.by)}</span>`}`:`<span data-notx>أنشأه ${esc(x.by)}</span>`}</div>
+    ${x.manage?`<div class="btn-row"><button class="btn btn-b btn-sm" onclick="lx.xResults('${jsq(x.id)}',this)">📊 ${isT()?'النتائج والتصحيح':'النتائج'}</button>${!isT()?'':`${x.show==='hold'&&x.status==='published'?`<button class="btn btn-out btn-sm" onclick="lx.xRelease('${jsq(x.id)}',${!x.released},this)">${x.released?'🔒 إخفاء النتائج':'📢 إعلان النتائج'}</button>`:''}<button class="btn btn-out btn-sm" onclick="lx.xForm('${jsq(x.id)}',this)">✏️ تعديل</button><button class="btn btn-out btn-sm" onclick="lx.xDel('${jsq(x.id)}')">🗑️ حذف</button>`}</div>`:''}</div>`;
 }
 /* ── منشئ الاختبار ── */
 const newQ=t=>({type:t,text:'',img:'',opts:t==='mcq'||t==='multi'?['','','','']:[],ans:t==='multi'||t==='short'?[]:null,pts:1});
@@ -435,18 +435,19 @@ const X={
     const r=await call('lmsExamResults',{id}), x=r.exam, best=t=>{ const d=t.filter(y=>y.status==='done'&&!y.pending); return d.length?Math.max(...d.map(y=>y.score)):null; };
     const sc=r.rows.map(y=>best(y.tries)).filter(v=>v!=null), avg=sc.length?Math.round(sc.reduce((a,v)=>a+v,0)/sc.length*10)/10:null;
     const ov=modal(`📊 ${esc(x.title)}`,`<div class="lx-meta">${chip(`أدّاه ${r.rows.filter(y=>y.tries.length).length} من ${r.rows.length}`,'b')}${avg!=null?chip(`المتوسط ${avg} من ${x.max}`,'g')+chip(`الأعلى ${Math.max(...sc)}`)+chip(`الأدنى ${Math.min(...sc)}`):''}</div>
-      <div class="gtable"><table><thead><tr><th>المتدرب</th><th>الشعبة</th><th>الدرجة</th><th>خروج من الصفحة</th><th></th></tr></thead><tbody>${r.rows.map(y=>y.tries.length?y.tries.map((t,i)=>`<tr><td data-notx>${esc(y.name)}${y.tries.length>1?` <span class="lx-sub">محاولة ${i+1}</span>`:''}</td><td>${esc(y.grp)}</td><td>${t.status==='active'?chip('يؤديه الآن','y'):t.pending?chip('يحتاج تصحيحاً','y'):`<b>${t.score}</b> / ${x.max}`}</td><td>${t.leaves||'—'}</td><td>${t.status==='done'?`<button class="btn btn-out btn-sm" onclick="this.closest('.modal-overlay').remove();lx.xReview('${jsq(t.id)}',this,'${jsq(id)}')">${t.pending?'تصحيح':'عرض'}</button>`:''}</td></tr>`).join(''):`<tr><td data-notx>${esc(y.name)}</td><td>${esc(y.grp)}</td><td class="lx-sub">لم يؤدّه</td><td>—</td><td></td></tr>`).join('')}</tbody></table></div>
+      <div class="gtable"><table><thead><tr><th>المتدرب</th><th>الشعبة</th><th>الدرجة</th><th>خروج من الصفحة</th><th></th></tr></thead><tbody>${r.rows.map(y=>y.tries.length?y.tries.map((t,i)=>`<tr><td data-notx>${esc(y.name)}${y.tries.length>1?` <span class="lx-sub">محاولة ${i+1}</span>`:''}</td><td>${esc(y.grp)}</td><td>${t.status==='active'?chip('يؤديه الآن','y'):t.pending?chip('يحتاج تصحيحاً','y'):`<b>${t.score}</b> / ${x.max}`}</td><td>${t.leaves||'—'}</td><td>${t.status==='done'?`<button class="btn btn-out btn-sm" onclick="this.closest('.modal-overlay').remove();lx.xReview('${jsq(t.id)}',this,'${jsq(id)}')">${t.pending&&isT()?'تصحيح':'عرض'}</button>`:''}</td></tr>`).join(''):`<tr><td data-notx>${esc(y.name)}</td><td>${esc(y.grp)}</td><td class="lx-sub">لم يؤدّه</td><td>—</td><td></td></tr>`).join('')}</tbody></table></div>
       ${r.stats.some(q=>q.pct!=null)?`<details class="lx-det"><summary>نسبة الإجابة الصحيحة لكل سؤال</summary>${r.stats.map((q,i)=>`<div class="lx-stat"><span data-notx>${i+1}. ${esc(q.text.slice(0,90))}</span><b>${q.pct==null?'—':q.pct+'%'}</b><i style="width:${q.pct||0}%"></i></div>`).join('')}</details>`:''}`,user.role==='t'?'<button class="btn btn-out" data-t>📊 نقل الدرجات إلى بنود المقرر</button>':'','lx-wide');
     const t=ov.querySelector('[data-t]'); if(t)t.onclick=()=>toGrades(x,r.rows.map(y=>({sid:y.sid,score:best(y.tries)}))); }); },
   xReview(id,b,exam){ return run(b,async()=>{
-    const r=await call('lmsExamReview',{id}), man=!!exam, t=r.attempt;
+    const r=await call('lmsExamReview',{id}), staff=!!exam, man=staff&&isT(), t=r.attempt;
     const show=q=>{ const a=q.answer;
       if(q.type==='mcq'||q.type==='multi'){ const A=a==null?[]:[].concat(a), K=[].concat(q.ans); return q.opts.map((o,i)=>`<div class="lx-ro ${K.includes(i)?'ok':A.includes(i)?'no':''}">${A.includes(i)?'●':'○'} <span data-notx>${esc(o)}</span>${K.includes(i)?' ✓':''}</div>`).join('')+(A.length?'':'<div class="lx-sub">لم يُجب</div>'); }
       if(q.type==='tf')return `<div class="lx-ro ${a==null?'':a===q.ans?'ok':'no'}">الإجابة: ${a==null?'لم يُجب':a?'صح':'خطأ'}</div>${a!==q.ans?`<div class="lx-ro ok">الصحيح: ${q.ans?'صح':'خطأ'}</div>`:''}`;
       return `<div class="lx-quote">${a?ut(a):'<span class="lx-sub">لم يُجب</span>'}</div>${(q.ans||[]).length?`<div class="lx-sub" data-notx>الإجابات المقبولة: ${q.ans.map(esc).join('، ')}</div>`:''}`; };
-    const ov=modal(man?`تصحيح: ${esc(t.name)}`:esc(r.exam.title),`<div class="lx-meta">${chip(t.pending?'يحتاج تصحيحاً':`الدرجة ${t.score} من ${r.exam.max}`,t.pending?'y':'g')}${man&&t.leaves?chip(`خرج من الصفحة ${t.leaves} مرة`,'y'):''}</div>${r.questions.map((q,i)=>`<div class="lx-card"><div class="lx-row" style="align-items:flex-start"><div class="lx-grow">${ut(`${i+1}. ${q.text}`)}</div>${man?`<label class="lx-pts"><input type="number" min="0" max="${q.pts}" step="0.25" aria-label="درجة السؤال ${i+1}" data-q="${esc(q.id)}" value="${q.got==null?'':q.got}"> / ${q.pts}</label>`:chip(`${q.got==null?'—':q.got} / ${q.pts}`,q.got===q.pts?'g':q.got?'y':'r')}</div>${qImg(q.img)}${show(q)}</div>`).join('')}`,man?'<button class="btn btn-b" data-s>حفظ التصحيح</button><button class="btn btn-out" data-b>رجوع للنتائج</button>':'','lx-wide');
+    const ov=modal(staff?`${man?'تصحيح':'إجابات'}: ${esc(t.name)}`:esc(r.exam.title),`<div class="lx-meta">${chip(t.pending?'يحتاج تصحيحاً':`الدرجة ${t.score} من ${r.exam.max}`,t.pending?'y':'g')}${staff&&t.leaves?chip(`خرج من الصفحة ${t.leaves} مرة`,'y'):''}</div>${r.questions.map((q,i)=>`<div class="lx-card"><div class="lx-row" style="align-items:flex-start"><div class="lx-grow">${ut(`${i+1}. ${q.text}`)}</div>${man?`<label class="lx-pts"><input type="number" min="0" max="${q.pts}" step="0.25" aria-label="درجة السؤال ${i+1}" data-q="${esc(q.id)}" value="${q.got==null?'':q.got}"> / ${q.pts}</label>`:chip(`${q.got==null?'—':q.got} / ${q.pts}`,q.got===q.pts?'g':q.got?'y':'r')}</div>${qImg(q.img)}${show(q)}</div>`).join('')}`,staff?(man?'<button class="btn btn-b" data-s>حفظ التصحيح</button>':'')+'<button class="btn btn-out" data-b>رجوع للنتائج</button>':'','lx-wide');
     loadImgs(ov);
-    if(man){ ov.querySelector('[data-b]').onclick=()=>{ov.remove();X.xResults(exam);};
+    if(staff)ov.querySelector('[data-b]').onclick=()=>{ov.remove();X.xResults(exam);};
+    if(man){
       ov.querySelector('[data-s]').onclick=e=>run(e.target,async()=>{ const marks={}; ov.querySelectorAll('[data-q]').forEach(i=>{ const q=r.questions.find(z=>z.id===i.dataset.q); if(i.value===''||Number(i.value)!==q.auto)marks[q.id]=i.value; else if(q.manual)marks[q.id]=''; }); const o=await call('lmsAttemptGrade',{id,marks}); ov.remove(); showToast(o.pending?'حُفظ — ما زالت أسئلة بلا درجة':`حُفظ التصحيح: ${o.score}`,o.pending?'w':'s'); S.at.exams=0; X.xResults(exam); }); } }); },
   /* ── أداء الاختبار ── */
   xIntro(id){ const x=S.exams.find(y=>y.id===id), act=x.my.some(t=>t.status==='active');

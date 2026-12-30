@@ -225,6 +225,8 @@ function LMS_manages_(u, item){
   return (item.secs || []).length > 0 && item.secs.every(function(k){ var s = LMS_secOf_(u, k); return !!s && (s.own || item.by === u.key); });
 }
 function LMS_needManage_(u, item){ if (!item) LMS_fail_('العنصر غير موجود أو حُذف', 'gone'); if (!LMS_manages_(u, item)) LMS_fail_('ليس لديك صلاحية على هذا العنصر', 'forbidden'); return item; }
+/* الاختبار عمل المدرب وحده: ينشئه ويعدّله ويصحّحه. الإدارة تطّلع على النتائج فقط. */
+function LMS_needTrainer_(u){ if (u.role !== 't') LMS_fail_('الاختبارات ينشئها المدرب ويصحّحها — الإدارة للاطلاع فقط', 'forbidden'); }
 function LMS_needStaff_(u){ if (u.role === 's') LMS_fail_('هذه الخدمة للمدربين والإدارة', 'forbidden'); }
 /* الشُعب المطلوبة عند الإنشاء: كلها من شُعبه، وكلها لمقرر واحد. */
 function LMS_pickSecs_(u, keys){
@@ -645,6 +647,7 @@ function LMS_examsList_(u){
   return {items:out.sort(function(a, b){ return b.at - a.at; }), secs:u.role === 's' ? [] : u.scope.secs};
 }
 function LMS_examGet_(u, p){
+  LMS_needTrainer_(u);
   var x = LMS_needManage_(u, LMS_find_('exams', p.id));
   return {exam:LMS_examOut_(x), locked:LMS_tries_(x.id).length > 0,
     questions:LMS_qs_(x.id).map(function(q){ return {id:q.id, type:q.type, text:q.text, img:q.img, opts:q.opts || [], ans:q.ans, pts:q.pts}; })};
@@ -664,7 +667,7 @@ function LMS_qClean_(q, i){
   return o;
 }
 function LMS_examSave_(u, p){
-  LMS_needStaff_(u);
+  LMS_needTrainer_(u);
   var x = p.id ? LMS_needManage_(u, LMS_find_('exams', p.id)) : null, now = Date.now(), secs = LMS_pickSecs_(u, p.secs);
   var old = x ? LMS_qs_(x.id) : [], tries = x ? LMS_tries_(x.id) : [], used = tries.length > 0;
   var qs = (p.questions || []).map(LMS_qClean_);
@@ -704,8 +707,8 @@ function LMS_examSave_(u, p){
   }
   return {id:o.id};
 }
-function LMS_examDelete_(u, p){ var x = LMS_needManage_(u, LMS_find_('exams', p.id)); x.del = true; LMS_put_('exams', x); }
-function LMS_examRelease_(u, p){ var x = LMS_needManage_(u, LMS_find_('exams', p.id)); x.released = !!p.on; LMS_put_('exams', x); }
+function LMS_examDelete_(u, p){ LMS_needTrainer_(u); var x = LMS_needManage_(u, LMS_find_('exams', p.id)); x.del = true; LMS_put_('exams', x); }
+function LMS_examRelease_(u, p){ LMS_needTrainer_(u); var x = LMS_needManage_(u, LMS_find_('exams', p.id)); x.released = !!p.on; LMS_put_('exams', x); }
 
 function LMS_shuffled_(arr, seed){
   var h = 2166136261, a = arr.slice(), i;
@@ -797,6 +800,7 @@ function LMS_examResults_(u, p){
   return {exam:LMS_examOut_(x), rows:rows, stats:qs.map(function(q){ var w = wrong[q.id]; return {text:q.text, pct:w ? Math.round(w.s / w.n * 100) : null}; })};
 }
 function LMS_attemptGrade_(u, p){
+  LMS_needTrainer_(u);
   var t = LMS_find_('attempts', p.id), x = LMS_needManage_(u, t && LMS_find_('exams', t.examId)), qs = LMS_qs_(x.id), man = t.manual || {};
   if (t.status !== 'done') LMS_fail_('المتدرب لم يسلّم الاختبار بعد');
   qs.forEach(function(q){
