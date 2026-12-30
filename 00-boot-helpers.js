@@ -22,6 +22,21 @@ function jsq(v){return esc(String(v==null?'':v).replace(/\\/g,'\\\\').replace(/'
 function cidOf(v){var s=normCode(v),h=0;for(var i=0;i<s.length;i++){h=((h<<5)-h+s.charCodeAt(i))|0;}return s.replace(/[^a-z0-9]/g,'')+'_'+Math.abs(h).toString(36);}
 // كائن JSON آمن داخل خاصية onclick بعلامة اقتباس مفردة
 function jsonAttr(o){return esc(JSON.stringify(o));}
+/* نسخ نصّ للحافظة — بديلٌ حين يمنعها المتصفح (صفحة بلا https أو إذن مرفوض)،
+   ورسالة في الحالتين بدل خطأ صامت. */
+function copyText_(t,okMsg){
+  t=String(t==null?'':t);
+  function say(ok){ if(typeof showToast==='function')showToast(ok?(okMsg||'تم النسخ'):'تعذّر النسخ — انسخه يدوياً',ok?'s':'e'); return ok; }
+  function old(){
+    try{
+      var a=document.createElement('textarea');a.value=t;a.setAttribute('readonly','');a.style.cssText='position:fixed;top:-999px;opacity:0';
+      document.body.appendChild(a);a.select();var ok=document.execCommand('copy');a.remove();return ok;
+    }catch(e){return false;}
+  }
+  if(navigator.clipboard&&navigator.clipboard.writeText)
+    return navigator.clipboard.writeText(t).then(function(){return say(true);},function(){return say(old());});
+  return Promise.resolve(say(old()));
+}
 function domId(v){return String(v==null?'':v).replace(/[^0-9A-Za-z\u0600-\u06FF]/g,'_');}
 
 // بناء manifest و apple-touch-icon من اللوقو الموجود (favicon) لإظهار شعار الأكاديمية عند التثبيت
