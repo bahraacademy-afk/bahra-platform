@@ -55,4 +55,49 @@ async function student(b){
   for(const x of await p.evaluate(()=>window._mobPages.pages)){ await go(p,'S',x); const o=await p.evaluate(()=>document.documentElement.scrollWidth-innerWidth); if(o>0)ok('عرض '+x,false,o); }
   ok('كل صفحات المتدرب بلا أخطاء',!p.errs.length,p.errs); await p.context().close();
 }
-(async()=>{ const b=await chromium.launch(); try{ await Promise.all([trainer(b),admin(b),student(b)]); }finally{ await b.close(); } console.log(bad?bad+' فشل':'نجحت كلها'); process.exit(bad?1:0); })().catch(e=>{console.error(e);process.exit(1)});
+async function look(b){
+  const p=await open(b,'a'); const see=()=>p.evaluate(()=>{ const c=(s,k)=>getComputedStyle(document.querySelector(s))[k]; return {bg:c('body','backgroundColor'),act:c('.sitem.active','backgroundImage'),blue:getComputedStyle(document.body).getPropertyValue('--blue'),thm:document.body.dataset.thm||''}; });
+  const spin=await p.evaluate(()=>{ const r=document.getElementById('refreshBtn'); r.classList.add('spin'); const x=[getComputedStyle(r).animationName,getComputedStyle(r,'::before').animationName]; r.classList.remove('spin'); return x; });
+  ok('التحديث: الأيقونة تدور والمربع ثابت',spin[0]==='none'&&spin[1]==='blaSpin',spin);
+  await p.evaluate(()=>setThemeCfg({on:true,force:'newyear'})); const auto=await see(); ok('بلا اختيار: ألوان المناسبة',auto.thm==='newyear',auto);
+  await p.click('#thmPickBtn'); const seen=new Set([auto.act]), bgs=new Set([auto.bg]), low=[];
+  for(const k of await p.evaluate(()=>SCHEME_ORDER)){ await p.click(`.thm-card:has([data-sw=${k}])`);
+    for(const light of [true,false]){ await p.evaluate(l=>document.body.classList.toggle('light-mode',l),light); await p.waitForTimeout(300); const s=await see(); if(light){ seen.add(s.act); bgs.add(s.bg); }
+      low.push(...await p.evaluate(tag=>{ const cv=document.createElement('canvas').getContext('2d',{willReadFrequently:true}); const px=(...cs)=>{ cv.clearRect(0,0,1,1); cs.forEach(c=>{cv.fillStyle=c;cv.fillRect(0,0,1,1);}); return [...cv.getImageData(0,0,1,1).data].slice(0,3); };
+        const L=c=>{ const f=c.map(v=>(v/=255)<=.03928?v/12.92:((v+.055)/1.055)**2.4); return .2126*f[0]+.7152*f[1]+.0722*f[2]; }; const cr=(a,b)=>{ const [x,y]=[L(a),L(b)].sort((m,n)=>n-m); return (x+.05)/(y+.05); };
+        const t=document.createElement('i'); document.body.appendChild(t); const v=n=>{ t.style.transition='none'; t.style.color='var('+n+')'; return getComputedStyle(t).color; }; const out=[];
+        for(const f of ['--text','--muted','--acc-b'])for(const g of ['--bg','--card','--bg2','--bg3']){ const base=[v('--bg'),v(g)], r=cr(px(...base),px(...base,v(f))); if(r<4.5)out.push([tag,f,g,+r.toFixed(2)]); } t.remove(); return out; },k+(light?' نهاري':' ليلي'))); } }
+  ok('كل لون يغيّر القائمة والخلفية حتى وقت المناسبة',seen.size===7&&bgs.size===7,[seen.size,bgs.size]); ok('النصوص مقروءة في كل الألوان ليلاً ونهاراً',!low.length,low);
+  await p.click('.thm-card:has([data-sw=rose])'); const rose=await see(); await p.reload(); await p.waitForFunction(()=>window._curPg&&!document.getElementById('splash')); await p.waitForTimeout(200);
+  ok('الاختيار يبقى بعد إعادة الفتح',(await see()).act===rose.act&&/bc3a63/.test(rose.blue),[await see(),rose]);
+  await p.click('#thmPickBtn'); await p.click('.thm-card:has(.ux-sw-auto)'); ok('«تلقائي» يعيد ألوان المناسبة',(await see()).act===auto.act,await see());
+  ok('المظهر بلا أخطاء',!p.errs.length,p.errs); await p.context().close();
+}
+async function review(b){
+  const J=[];
+  J.push((async()=>{ const p=await open(b,'s',true); await go(p,'S','services');
+    ok('الطلبات: طلباتي أولاً',await p.isVisible('.req-notes')&&!await p.isVisible('.request-composer'));
+    await p.tap('.ux-tab[data-v=new]'); ok('والنموذج في تبويبه',await p.isVisible('.request-composer')&&!await p.isVisible('.req-notes'));
+    ok('حقل الملف بالعربية',/اختر ملفاً/.test(await p.locator('.ux-file:visible').first().textContent()));
+    await p.locator('#rq-file').setInputFiles({name:'عذر.pdf',mimeType:'application/pdf',buffer:Buffer.from('x')}); ok('ويعرض اسم الملف',/عذر\.pdf/.test(await p.locator('#rq-file+.ux-file').textContent()));
+    await p.evaluate(()=>resubmitRequest('R100')); await p.waitForTimeout(100); await p.fill('#reqEditDetails','نص جديد');
+    await p.locator('#reqEditModal').tap({position:{x:195,y:830}}); ok('الضغط خارج النافذة لا يمحو ما كُتب',await p.isVisible('#reqEditDetails')&&await p.inputValue('#reqEditDetails')==='نص جديد');
+    await p.locator('#reqEditModal .btn-out').tap(); ok('و«إلغاء» يغلقها',!await p.$('#reqEditModal'));
+    await p.context().setOffline(true); await p.waitForTimeout(80); ok('شريط انقطاع الإنترنت',await p.isVisible('#uxNet')); await p.context().setOffline(false); await p.waitForTimeout(80); ok('ويختفي مع عودته',!await p.$('#uxNet'));
+    ok('المراجعة (متدرب) بلا أخطاء',!p.errs.length,p.errs); await p.context().close(); })());
+  J.push((async()=>{ const p=await open(b,'a',true); await go(p,'A','accounts');
+    const bx=await p.locator('table[data-ux-c="1"] tbody tr').first().locator('.btn').last().boundingBox(); ok('أزرار المتدرب داخل الشاشة',bx&&bx.x>=0&&bx.x+bx.width<=390,bx);
+    await p.fill('.list-search input','يوسف'); await p.waitForTimeout(400); ok('والبحث يعمل على البطاقات',await p.locator('table[data-ux-c="1"] tbody tr:visible').count()===1,await p.locator('table[data-ux-c="1"] tbody tr:visible').count());
+    await p.evaluate(()=>accountModal('student','add')); await p.waitForTimeout(500); const f=await p.locator('#accModal .ux-foot').boundingBox(); ok('زر الحفظ ظاهر في النافذة الطويلة',f&&f.y+f.height<=844,f); await p.locator('#accModal .modal-close').tap();
+    await go(p,'A','settings'); ok('أقسام الإعدادات مطوية',!await p.isVisible('#acadCfgPanel')); await p.locator('.ux-acc',{hasText:'القواعد الأكاديمية'}).tap(); ok('وتُفتح باللمس',await p.isVisible('#acadCfgPanel'));
+    await p.locator('#setCatTabs button',{hasText:'البريد'}).tap(); await p.waitForTimeout(80); ok('والتصنيف يفتح قسمه',await p.isVisible('.mail-sw')&&!await p.isVisible('#acadCfgPanel'));
+    await go(p,'A','dashboard'); ok('لا تتويج قبل رصد الدرجات',/يظهر الترتيب/.test(await p.textContent('#mcontent'))&&!await p.locator('.stitle:visible',{hasText:'منصة تتويج'}).count());
+    ok('المراجعة (إدارة) بلا أخطاء',!p.errs.length,p.errs); await p.context().close(); })());
+  J.push((async()=>{ const p=await open(b,'t',true); await go(p,'T','lesson'); await p.locator('.ux-chips summary').first().tap(); await p.locator('.ux-chips .lp-chip').first().tap(); ok('خيارات التحضير مطوية بعدّاد',/1$/.test((await p.locator('.ux-chips summary').first().textContent()).trim()));
+    const picked=await p.evaluate(()=>document.querySelectorAll('.lp-chips input:checked').length); ok('والاختيار محفوظ في النموذج',picked===1,picked);
+    ok('المراجعة (مدرب) بلا أخطاء',!p.errs.length,p.errs); await p.context().close(); })());
+  J.push((async()=>{ const c=await b.newContext({viewport:{width:390,height:844}}); await m.install(c,null); const p=await c.newPage(); await p.goto(URL_); await p.waitForFunction(()=>!document.getElementById('splash')); await p.evaluate(()=>doLogin());
+    ok('الدخول: يسمّي الحقل الناقص',/الرقم/.test(await p.textContent('#errBox'))&&await p.evaluate(()=>document.activeElement.id)==='inpId',await p.textContent('#errBox')); await c.close(); })());
+  await Promise.all(J);
+}
+(async()=>{ const b=await chromium.launch(); try{ await Promise.all([trainer(b),admin(b),student(b),look(b),review(b)]); }finally{ await b.close(); } console.log(bad?bad+' فشل':'نجحت كلها'); process.exit(bad?1:0); })().catch(e=>{console.error(e);process.exit(1)});

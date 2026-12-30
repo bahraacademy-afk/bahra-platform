@@ -141,3 +141,125 @@ body:not([data-ux-page=home]):not([data-ux-page=overview]) #thmRibbon{display:no
 @media(max-width:700px){body:not(.light-mode) .rq-actions .btn-out{background:var(--card2)!important;color:var(--text)!important;border-color:var(--border)!important}}
 /* آخر بنود القائمة الجانبية كانت تحت أيقونة المساعد */
 @media(min-width:861px){.sidebar{padding-bottom:96px!important}}
+
+/* ⑭ زر التحديث: الأيقونة وحدها تدور والمربع ثابت */
+.topbar #refreshBtn.spin{animation:none;opacity:1}
+.topbar #refreshBtn.spin::before{animation:blaSpin .8s linear infinite}
+@media(prefers-reduced-motion:reduce){.topbar #refreshBtn.spin{opacity:.55}.topbar #refreshBtn.spin::before{animation:none}}
+
+/* ⑮ المظهر: --blue و--hdr-strip معرّفان في ‎:root‎ فيُحسبان بلون الهوية الأصلي
+   ولا يتبعان المظهر. نعيد تعريفهما على body فتلحق بهما الأزرار والأشرطة. */
+body[data-scheme]{--blue:var(--brand-1);--blue2:var(--brand-2)}
+body[data-scheme]:not(.light-mode){--hdr-strip:linear-gradient(135deg,color-mix(in srgb,var(--brand-deep-1) 50%,transparent),color-mix(in srgb,var(--brand-deep-2) 30%,transparent))}
+/* من اختار مظهراً بنفسه (data-mine): يعمّ اللون الخلفية والقائمة والشريط والبطاقات،
+   وتهنئة المناسبة تظهر بلونه بدل أن تغطي عليه */
+body[data-mine]{--thm-1:var(--brand-1);--thm-2:var(--brand-2);--thm-acc:var(--acc-b);--thm-ink:#fff}
+body[data-mine]:not(.light-mode){
+  --bg:color-mix(in srgb,var(--brand-deep-1) 58%,#10141c);--bg2:color-mix(in srgb,var(--brand-deep-1) 62%,#1a202b);--bg3:color-mix(in srgb,var(--brand-deep-2) 45%,#1a202b);
+  --card:color-mix(in srgb,var(--brand-deep-2) 34%,rgba(22,28,40,.86));--card2:color-mix(in srgb,var(--brand-deep-2) 40%,#1a202b);
+  --border:color-mix(in srgb,var(--acc-b) 20%,transparent);--muted:color-mix(in srgb,var(--acc-b) 28%,#a9b6c6)}
+body.light-mode[data-mine]{
+  --bg:color-mix(in srgb,var(--brand-1) 11%,#f8fafc);--bg3:color-mix(in srgb,var(--brand-1) 15%,#f2f5f9);
+  --border:color-mix(in srgb,var(--brand-1) 24%,transparent);--card2-soft:color-mix(in srgb,var(--brand-1) 7%,transparent)}
+body.light-mode[data-mine] .topbar{background:color-mix(in srgb,var(--brand-1) 20%,#fff)!important}
+body.light-mode[data-mine] .sidebar{background:color-mix(in srgb,var(--brand-1) 7%,#fff)!important}
+body.light-mode[data-mine] .mob-nav{background:color-mix(in srgb,var(--brand-1) 9%,#fff)!important}
+/* النافذة لا تعتّم الصفحة: يُرى اللون يتغيّر خلفها لحظة الاختيار */
+#thmPickModal{background:rgba(6,12,22,.2)!important;backdrop-filter:none!important;-webkit-backdrop-filter:none!important}
+.ux-sw-auto{background:conic-gradient(from 45deg,#1a7abf,#12916a,#c2622a,#bc3a63,#6a46c4,#1a7abf)}
+body[data-mine] .mob-nav .mni.active{color:var(--acc-b)!important}
+
+/* ============================================================
+   ⑯ مراجعة كل الشاشات
+   ============================================================ */
+/* خطوط ٨–١١ بكسل كانت في العناوين والأوسمة وشروح الحقول */
+#mcontent :is(.stitle,.pill,.bpill,.mlbl,.kpi-lbl,.ilbl,.sl,.rq-sub,.rq-date,.rq-badge,.lib-sp,.today-tag,.att-id,.pg-acts-lbl,.pg-tab-n,.atl-mat-grp,.atl-mat-trm,.sch-pal-title,.sch-spec-tag,th,small),
+.modal-overlay :is(.pill,.bpill,.mlbl,.ilbl,.sl,.rq-badge,th,small),
+:is(#mcontent,.modal-overlay) :is([style*="font-size:9"],[style*="font-size:10"],[style*="font-size:11"]){font-size:12px!important}
+#mcontent :is(.sch-trainer,.sch-time-sm,.sch-room-tag){font-size:11.5px!important}
+#mcontent .stitle{font-size:13px!important}
+/* أبيض على أخضر فاتح كان ٣٫٥:١ */
+.btn.btn-g{background:linear-gradient(135deg,#0e7a40,#0a5f33)!important;color:#fff!important}
+.atl-seg button.on-p{background:#0e7a40!important;color:#fff!important}
+body.light-mode .atl-mat-trm{color:#6f4205!important}
+body.light-mode .modal-overlay [style*="color:#c9d4e6"]{color:var(--text)!important}
+.mob-nav .mni.active{color:var(--acc-b)!important}
+/* حقل الملف */
+.ux-file-in{position:absolute!important;width:1px!important;height:1px!important;padding:0!important;border:0!important;opacity:0;overflow:hidden;clip-path:inset(50%)}
+.ux-file{display:flex!important;align-items:center;gap:12px;min-height:48px;margin:0!important;padding:6px 8px;border:1px dashed color-mix(in srgb,var(--acc-b) 45%,var(--border));border-radius:13px;background:var(--card2-soft);cursor:pointer}
+.ux-file b{display:inline-flex;align-items:center;gap:7px;flex-shrink:0;min-height:36px;padding:0 14px;border-radius:10px;background:var(--brand-tint);color:var(--acc-b);font-size:13.5px;font-weight:700}
+.ux-file span{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:13px;color:var(--muted)}
+.ux-file.has{border-style:solid}.ux-file.has span{color:var(--text)}
+.ux-file-in:focus-visible+.ux-file{outline:2px solid var(--acc-b);outline-offset:2px}
+/* النوافذ */
+.modal-overlay .ux-foot{position:sticky;bottom:calc(-1*var(--ux-pb,0px));z-index:5;margin-inline:calc(-1*var(--ux-pi,0px))!important;margin-bottom:calc(-1*var(--ux-pb,0px))!important;padding:12px var(--ux-pi,16px)!important;background:var(--bg2);border-top:1px solid var(--border)}
+#reqEditModal textarea{display:block;width:100%;min-height:150px;margin:14px 0;padding:12px 14px;border:1px solid var(--border);border-radius:13px;background:var(--card2);color:var(--text);font:500 16px/1.8 Tajawal,sans-serif;resize:vertical}
+#newsFormModal .grade-input{text-align:start!important;padding:11px 14px;background:var(--card2)!important}
+/* طيّ */
+.ux-foldbox{margin-bottom:14px}
+.ux-foldbox>summary{display:flex;align-items:center;justify-content:space-between;min-height:46px;padding:0 15px;border:1px solid var(--border);border-radius:13px;background:var(--card);color:var(--text);font-size:14px;font-weight:700;cursor:pointer;list-style:none}
+.ux-foldbox>summary::-webkit-details-marker{display:none}
+.ux-foldbox>summary::after,.ux-acc::after{content:'';flex-shrink:0;width:8px;height:8px;margin-inline-start:10px;border:solid currentColor;border-width:0 2px 2px 0;transform:translateY(-2px) rotate(45deg)}
+.ux-foldbox[open]>summary::after{transform:translateY(2px) rotate(225deg)}
+.ux-foldbox[open]>summary{margin-bottom:10px}
+.pg-acts .ux-foldbox{flex:1 1 100%;margin:0}.ux-acts{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.ux-chips>summary{min-height:48px;font-size:14px;color:var(--text)}.ux-chips>summary b{margin-inline-start:9px;padding:0 9px;border-radius:9px;background:var(--brand-1);color:#fff;font-size:12.5px;line-height:22px}
+.ux-chips .lp-chips{padding:2px 0 14px}
+.ux-2 .ux-tab{flex:1;justify-content:center}
+.ux-day>b{font-size:15px}.ux-day>.ux-none{margin:6px 0 0;line-height:1.8}
+#uxNet{position:fixed;inset-inline:0;top:0;z-index:100003;padding:9px 16px;background:#7a4a06;color:#fff;font-size:13.5px;font-weight:600;line-height:1.6;text-align:center}
+[aria-invalid=true]{border-color:var(--acc-r)!important}
+.toast{cursor:pointer}
+/* المساعد كان يغطي بنود القائمة الجانبية: صار زراً في الشريط العلوي كما في الجوال */
+@media(min-width:861px){
+  #assistFab{display:none!important}
+  .topbar .tb-right .ux-asst{display:inline-flex!important;color:var(--acc-b)}
+  #assistWidget{inset-inline:auto 20px!important;bottom:20px}
+  .assist-panel{inset-inline:auto 0!important;bottom:0!important}
+  .sidebar{padding-bottom:20px!important}
+}
+@media(max-width:860px){
+  :is(#mcontent,.modal-overlay) :is(input:not([type=checkbox]):not([type=radio]),select,textarea){font-size:16px!important}
+  :is(#mcontent,.modal-overlay) :is(.btn,.rep-tab,.tterm,.atl-seg button,.libcard a){min-height:42px}
+  #mcontent .libcard a,#mcontent .ccard a.pill{display:inline-flex;align-items:center}
+  .thm-x{min-width:40px;min-height:40px}
+  /* الرسائل أعلى الشاشة: كانت تغطي زر الحفظ */
+  .toast-container{top:calc(80px + env(safe-area-inset-top))!important;bottom:auto!important}
+  /* أرقام المتابعة في شريط واحد بدل شاشة كاملة */
+  .atl-wrap>div:has(+.atl-toolbar){display:grid!important;grid-template-columns:repeat(5,1fr)!important;gap:0!important;border:1px solid var(--border);border-radius:14px;background:var(--card);margin-bottom:12px!important;overflow:hidden}
+  .atl-wrap>div:has(+.atl-toolbar)>*{min-width:0!important;padding:10px 3px!important;border:0!important;border-radius:0!important;background:none!important;box-shadow:none!important;text-align:center!important}
+  .atl-wrap>div:has(+.atl-toolbar)>*>:first-child:not(:last-child){font-size:15px!important}
+  .atl-toolbar>*{flex:1 1 100%!important;width:100%!important;max-width:none!important}
+  .atl-toolbar input{width:100%!important}
+  #mcontent .rq-stats{grid-template-columns:repeat(5,1fr)!important}.rq-stat{padding:10px 3px!important;text-align:center!important}.rq-stat strong{font-size:18px!important}.rq-stat span{font-size:11.5px!important}
+  #mcontent>.btn-grid{grid-template-columns:1fr 1fr!important}
+  /* بطاقات بدل جدول عريض */
+  .gtable:has(>table[data-ux-c="1"]){overflow:visible;border:0!important;background:none!important;box-shadow:none!important}
+  table[data-ux-c="1"],table[data-ux-c="1"] tbody{display:block;min-width:0!important;width:100%!important}
+  table[data-ux-c="1"] thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  table[data-ux-c="1"] tr{display:flex;flex-wrap:wrap;align-items:center;gap:4px 14px;padding:13px 15px;margin-bottom:9px;border:1px solid var(--border);border-radius:15px;background:var(--card)}
+  table[data-ux-c="1"] tr[style*="none"]{display:none}
+  table[data-ux-c="1"] td{display:block;padding:0!important;border:0!important;background:none!important;font-size:13.5px;white-space:normal!important;position:static!important;width:auto!important;text-align:start!important;overflow-wrap:anywhere}
+  table[data-ux-c="1"] td[data-l]::before{content:attr(data-l) ': ';color:var(--muted);font-size:12.5px}
+  table[data-ux-c="1"] .ux-c-0{display:none}
+  table[data-ux-c="1"] .ux-c-t{order:-2;flex:1 1 calc(100% - 130px);min-width:0;font-size:15.5px;font-weight:700}
+  table[data-ux-c="1"] .ux-c-a{order:-1;flex:0 0 auto;margin-inline-start:auto}
+  table[data-ux-c="1"] .ux-c-a .btn{min-width:46px}
+  /* الإعدادات: أقسام تُفتح باللمس بدل صفحة بطول سبع شاشات */
+  .ux-acc{cursor:pointer;min-height:44px;display:flex!important;align-items:center;gap:10px}.ux-acc .rep-title{flex:1}
+  .set-card.ux-shut>:not(.rep-header){display:none!important}.set-card.ux-shut .rep-header{margin:0!important;border:0!important;padding-bottom:0!important}
+  .set-card:not(.ux-shut)>.ux-acc::after{transform:translateY(2px) rotate(225deg)}
+  /* مرفقات المدرب */
+  #mcontent .upload-zone{padding:14px!important}#mcontent .file-list .empty,#mcontent .file-list:not(:has(*)){padding:6px!important}
+  .thm-login{margin-bottom:42px!important}
+}
+.atl-date-line{color:var(--acc-b)!important}
+.atl-seg button.on-a{background:#b3202d!important;color:#fff!important}
+#mcontent .ux-foldbox .rq-controls{margin:0}
+#uxNet{height:36px;padding:0 12px;line-height:36px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+body.ux-nonet{padding-top:36px}body.ux-nonet .topbar{top:36px!important}
+/* الحذف كان أبرز زر في كل صف: يبقى واضحاً دون أن ينافس التعديل */
+.gtable td .btn[style*="#cf1f2f"]{background:color-mix(in srgb,var(--acc-r) 10%,transparent)!important;color:var(--acc-r)!important;border:1px solid color-mix(in srgb,var(--acc-r) 38%,transparent)!important;box-shadow:none!important}
+.gtable td .btn[style*="#cf1f2f"]:hover{background:color-mix(in srgb,var(--acc-r) 20%,transparent)!important}
+@media(max-width:700px){body #mcontent .rq-stats .rq-stat{grid-column:auto!important}}
+body #mobNav .mni.active,body #mobNav .mni.active *{color:var(--acc-b)!important}
