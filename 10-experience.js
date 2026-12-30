@@ -318,7 +318,7 @@ const PAGES={
     const has=p=>((window._mobPages||{}).pages||[]).includes(p);
     const q=[['services',open?`طلباتي (${open})`:'تقديم طلب'],has('assigns')?['assigns','واجباتي']:['library','المكتبة'],has('exams')?['exams','اختباراتي']:['performance','أدائي'],['attachments','الملفات']];
     const nav=el('nav','ux-quick',q.map(x=>`<button data-pg="${x[0]}">${ic(x[0])}<span>${x[1]}</span></button>`).join(''));
-    nav.onclick=e=>{ const p=e.target.closest('[data-pg]'); if(p)openPage(p.dataset.pg); };
+    nav.onclick=e=>{ const p=e.target.closest('[data-pg]'); if(p){ if(p.dataset.pg==='services')_pick.s_req=open?'list':'new'; openPage(p.dataset.pg); } };
     const t=mc.querySelector('.today-card')||mc.querySelector('.shero'); if(t)t.after(nav);
     /* المادة العلمية وتفصيل الدرجات كانا يمدّان كل بطاقة إلى ثلث الشاشة */
     mc.querySelectorAll('.ccard').forEach(c=>{ const ex=[...c.children].filter(n=>/dashed/.test(n.getAttribute('style')||'')); if(!ex.length)return;
@@ -335,8 +335,73 @@ const PAGES={
     const ban=mc.querySelector('.banner'); if(ban)ban.after(box);
     [...mc.querySelectorAll(':scope>.alert.ad')].forEach(a=>{ if(/يحتاج متابعة فورية/.test(a.textContent))a.remove(); });   // صار ضمن البطاقة
   },
-  s_schedule:dayView, t_schedule:dayView
+  s_schedule:dayView, t_schedule:dayView,
+  s_services:reqTabs, t_requests:reqTabs,
+  /* خمس بطاقات تقول «ما رفع المدرب مواد» ← سطر واحد، والمواد الموجودة أولاً */
+  s_attachments(mc){
+    const cards=[...mc.querySelectorAll(':scope>.ccard')], none=cards.filter(c=>/ما رفع المدرب/.test((c.querySelector('.file-list')||{}).textContent||''));
+    if(none.length<2)return;
+    const names=none.map(c=>((c.querySelector('.cc-name')||c.firstElementChild.firstElementChild).textContent||'').trim());
+    none.forEach(c=>c.classList.add('ux-off'));
+    const b=el('div','ux-day',`<b>${none.length===cards.length?'ما رفع المدربون ملفات بعد':'مواد بلا ملفات حتى الآن'}</b><p class="ux-none">${names.map(esc).join('، ')}</p>`); mc.appendChild(b);
+  },
+  t_lesson(mc){
+    mc.querySelectorAll('.lp-chips').forEach(c=>{ const h=c.previousElementSibling; if(!h||!h.classList.contains('lp-gt'))return;
+      const d=el('details','ux-fold ux-chips'), sm=el('summary'); d.append(sm); h.before(d); d.append(c); h.remove();
+      const t=h.textContent.trim(), cnt=()=>{ const n=c.querySelectorAll('input:checked').length; sm.innerHTML=`${esc(t)}${n?`<b>${n}</b>`:''}`; }; cnt(); c.addEventListener('change',cnt); });
+    const row=[...mc.querySelectorAll('.ccard>.btn-row')].pop(); if(row){ row.classList.add('ux-bar'); const pr=row.querySelector('.btn-out'); if(pr&&/طباعة/.test(pr.textContent)){ pr.style.marginTop='12px'; row.after(pr); } }
+  },
+  a_accounts:foldActs, a_manage_courses:foldActs,
+  a_requests(mc){
+    const c=mc.querySelector('.rq-controls'); if(!c||!phone())return;
+    const v=typeof ADMIN_REQ_VIEW!=='undefined'?ADMIN_REQ_VIEW:{}, on=v.query||(v.cat&&v.cat!=='all')||(v.term&&v.term!=='all')||(v.sort&&v.sort!=='newest');
+    fold(c,'بحث وتصفية','rqf',!!on);
+  },
+  a_settings(mc){
+    if(!phone())return;
+    const cards=[...mc.querySelectorAll(':scope>.set-card')];
+    cards.forEach((c,i)=>{ const h=c.querySelector('.rep-header'); if(!h)return; const k='set'+i;
+      const set=o=>{ c.classList.toggle('ux-shut',!o); h.setAttribute('aria-expanded',o); _open[k]=o; };
+      h.classList.add('ux-acc'); h.tabIndex=0; h.dataset.uxBtn='1'; h.setAttribute('role','button'); h.onclick=e=>{ if(!e.target.closest('button,input,a'))set(c.classList.contains('ux-shut')); }; c._ux=set; set(!!_open[k]); });
+    mc._uxCards=cards;
+    const pick=()=>{ if(window._setCat&&window._setCat!=='all')cards.forEach(c=>c.isConnected&&c._ux&&c.offsetParent!==null&&cards.some(x=>x.offsetParent===null)&&c._ux(true)); }; pick(); setTimeout(pick,60);   // تصنيف مختار من قبل يبقى مفتوحاً
+  },
+  /* قبل رصد الدرجات كانت المنصة تتوّج ثلاثة «أوائل» بمعدّل صفر */
+  a_dashboard(mc){
+    const kids=[...mc.children], i=kids.findIndex(n=>/منصة تتويج/.test(n.textContent)&&n.classList.contains('stitle')); if(i<0)return;
+    const tail=kids.slice(i), pc=tail.flatMap(n=>[...n.querySelectorAll('td .pill,td')]).map(n=>n.textContent.trim()).filter(t=>/^[\d.]+\s*%$|^%\s*[\d.]+$/.test(t));
+    const gpa=[...tail.map(n=>n.textContent).join(' ').matchAll(/(\d\.\d\d)/g)].map(m=>+m[1]);
+    if(!gpa.length||gpa.some(x=>x>0))return;
+    tail.forEach(n=>n.classList.add('ux-off')); mc.appendChild(el('div','ux-day','<b>ترتيب الأوائل</b><p class="ux-none">يظهر الترتيب ومنصة التتويج بعد اكتمال رصد درجات المقررات.</p>'));
+  }
 };
+const _open={};
+const _setCat=window.filterSettingsCat;
+if(typeof _setCat==='function')window.filterSettingsCat=function(cat){
+  const o=_setCat.apply(this,arguments); safe('setcat',()=>(($('mcontent')||{})._uxCards||[]).forEach(c=>c.isConnected&&c._ux&&c._ux(cat!=='all'&&c.offsetParent!==null))); return o;
+};
+function fold(node,label,key,open){
+  const d=el('details','ux-foldbox',`<summary>${label}</summary>`); d.open=key in _open?_open[key]:!!open;
+  d.addEventListener('toggle',()=>{ _open[key]=d.open; }); node.before(d); d.append(node); return d;
+}
+/* الأزرار الثانوية كانت تدفع القائمة تحت الشاشة على الجوال: يبقى الأساسي ظاهراً */
+function foldActs(mc){
+  const a=mc.querySelector('.pg-acts'); if(!a||!phone())return;
+  const main=a.querySelector('.btn-b'), rest=[...a.querySelectorAll('.btn')].filter(b=>b!==main); if(!main||rest.length<2)return;
+  const lbl=a.querySelector('.pg-acts-lbl'); if(lbl)lbl.remove();
+  a.prepend(main); const box=el('div','ux-acts'); rest.forEach(b=>box.append(b)); a.append(box); fold(box,'إجراءات أخرى ('+rest.length+')','acts_'+window._curPg.pg);
+}
+/* الطلبات: كانت الاستمارة الطويلة أولاً وتحتها الطلبات التي تنتظر ردّاً */
+function reqTabs(mc){
+  const form=mc.querySelector(':scope>.request-composer'); if(!form)return;
+  const kids=[...mc.children], at=kids.indexOf(form), list=kids.slice(at+1), key=roleOf()+'_req';
+  const n=+((list[0]&&list[0].textContent.match(/\((\d+)\)/))||[])[1]||0;
+  const wait=roleOf()==='t'?(requests||[]).filter(r=>safe('rq',()=>!isLegacyRequest(r)&&canActStage(r,user))).length:0;
+  const bar=el('div','ux-tabs ux-2'); bar.setAttribute('role','tablist');
+  const show=v=>{ form.classList.toggle('ux-off',v!=='new'); list.forEach(x=>x.classList.toggle('ux-off',v==='new')); [...bar.children].forEach(b=>{ const o=b.dataset.v===v; b.classList.toggle('on',o); b.setAttribute('aria-selected',o); }); };
+  [['list',roleOf()==='t'?'الطلبات':'طلباتي',wait||n||''],['new','طلب جديد','']].forEach(x=>{ const b=el('button','ux-tab',`<span>${x[1]}</span><i>${x[2]}</i>`); b.type='button'; b.dataset.v=x[0]; b.setAttribute('role','tab'); b.onclick=()=>{ _pick[key]=x[0]; show(x[0]); }; bar.append(b); });
+  form.before(bar); show(_pick[key]||(n||roleOf()==='t'?'list':'new'));
+}
 /* جدول الأسبوع أعرض من الجوال: نعرض يوماً واحداً كقائمة، والأسبوع كامل بضغطة */
 let _week=false;
 function dayView(mc){
@@ -357,7 +422,7 @@ function dayView(mc){
 
 /* الجداول العريضة: عمود الاسم يبقى ظاهراً أثناء السحب */
 function stickTables(root){
-  root.querySelectorAll('.gtable table:not([data-stick])').forEach(t=>{
+  root.querySelectorAll('.gtable table:not([data-stick]):not([data-ux-c="1"])').forEach(t=>{
     const h=t.tHead&&t.tHead.rows[0]; if(!h){ return; }
     const i=[...h.cells].findIndex(c=>/^(اسم|الاسم|المتدرب|المدرب|المقرر|الشعبة)/.test(c.textContent.trim()));
     t.dataset.stick=(i>=0&&i<3)?i+1:0;
@@ -406,10 +471,85 @@ function enhance(){
   }
   safe('stick',()=>stickTables(mc)); safe('keys',()=>makeKeyable(mc));
 }
+/* ===== ⑦ ما يخصّ كل الصفحات والنوافذ ===== */
+/* زر الملف يظهر بلغة المتصفح (Choose File) ويتغيّر شكله بين الأجهزة */
+function fileInputs(root){
+  root.querySelectorAll('input[type=file]:not([data-ux-f])').forEach(i=>{
+    i.dataset.uxF='1'; if(i.style.display==='none'||i.closest('label')||!i.offsetParent)if(i.style.display==='none'||i.closest('label'))return;
+    if(!i.id)i.id='uxf'+Math.random().toString(36).slice(2);
+    const l=el('label','ux-file',`<b>${ic('attachments')}اختر ملفاً</b><span></span>`); l.htmlFor=i.id; const nm=l.lastChild;
+    const paint=()=>{ const f=[...i.files]; nm.textContent=f.length?(f.length>1?f.length+' ملفات':f[0].name):'لم تختر ملفاً بعد'; l.classList.toggle('has',!!f.length); };
+    i.classList.add('ux-file-in'); i.after(l); i.addEventListener('change',paint); paint(); });
+}
+/* الجداول ذات الأزرار: على الجوال كانت «تعديل» و«حذف» خارج الشاشة. صار كل صف بطاقة */
+function cardTables(root){
+  if(!phone())return;
+  root.querySelectorAll('.gtable table:not([data-ux-c])').forEach(t=>{
+    const h=t.tHead&&t.tHead.rows[0]; if(!h||t.querySelector('td[colspan] table'))return;
+    const L=[...h.cells].map(c=>c.textContent.trim()); if(!/^إجراء/.test(L[L.length-1])||t.querySelector('.grade-input')){ t.dataset.uxC='0'; return; }
+    const ti=Math.max(0,L.findIndex(x=>/اسم|المتدرب|المقرر|التخصص/.test(x)));
+    t.dataset.uxC='1'; const lab=()=>[...t.tBodies].forEach(b=>[...b.rows].forEach(r=>{ if(r.dataset.uxR)return; r.dataset.uxR='1';
+      [...r.cells].forEach((c,i)=>{ if(c.colSpan>1){ c.classList.add('ux-c-full'); return; } const v=c.textContent.trim();
+        if(i===ti)c.classList.add('ux-c-t'); else if(i===L.length-1)c.classList.add('ux-c-a'); else{ c.dataset.l=L[i]; if(!v||v==='-'||v==='—')c.classList.add('ux-c-0'); } }); })); lab(); });
+}
+/* أسماء للأزرار والحقول التي لا يقرؤها قارئ الشاشة */
+const GL={'✏️':'تعديل','🗑️':'حذف','✕':'إغلاق','×':'إغلاق','‹':'السابق','›':'التالي','↑':'تحريك لأعلى','↓':'تحريك لأسفل','👁️':'عرض','🖨️':'طباعة'};
+function nameThings(root){
+  root.querySelectorAll('button:not([aria-label]):not([title])').forEach(b=>{ const g=GL[b.textContent.trim()]; if(g){ b.setAttribute('aria-label',g); if(g!=='إغلاق')b.title=g; } });
+  root.querySelectorAll('select:not([aria-label]),textarea:not([aria-label]),input:not([aria-label]):not([type=hidden]):not([type=checkbox]):not([type=radio])').forEach(i=>{
+    if(i.labels&&i.labels.length&&!i.matches('.ux-file-in'))return; const p=i.parentElement, l=i.previousElementSibling&&/LABEL/.test(i.previousElementSibling.tagName)?i.previousElementSibling:p&&p.querySelector(':scope>label:not(.ux-file)');
+    if(l&&!l.htmlFor&&!l.querySelector('input,select')){ i.setAttribute('aria-label',l.textContent.replace(/[*]/g,'').trim().slice(0,80)); } });
+}
+/* النوافذ: أزرار الحفظ ثابتة أسفلها، والضغط خارجها لا يمحو ما كُتب */
+function modals(){
+  document.querySelectorAll('.modal-overlay:not([data-ux-m])').forEach(o=>{
+    o.dataset.uxM='1'; const box=o.querySelector('.modal,.modal-box'); if(!box||o.id==='uxLeave')return;
+    if(!box.hasAttribute('role')){ box.setAttribute('role','dialog'); box.setAttribute('aria-modal','true'); const t=box.querySelector('.modal-title span,.modal-title,.mt'); if(t)box.setAttribute('aria-label',t.textContent.replace('✕','').trim()); }
+    o.addEventListener('input',e=>{ if(e.target.type!=='search'&&!e.target.closest('.list-search')&&!/بحث|ابحث/.test(e.target.placeholder||''))o._uxDirty=true; },true);
+    o.addEventListener('click',e=>{ if(e.target===o&&o._uxDirty){ e.stopImmediatePropagation(); e.preventDefault(); showToast('ما كتبته باقٍ. استخدم «حفظ» أو «إلغاء» لإغلاق النافذة','i'); } },true);
+  });
+  document.querySelectorAll('.modal-overlay').forEach(o=>{ const box=o.querySelector('.modal,.modal-box'); if(!box)return;
+    const last=[...box.children].filter(n=>n.offsetParent).slice(-2).reverse().find(n=>n.querySelector(':scope>.btn')); if(!last||last.classList.contains('ux-foot'))return;
+    if(last.offsetHeight<130&&/auto|scroll/.test(getComputedStyle(box).overflowY)){ last.classList.add('ux-foot'); box.style.setProperty('--ux-pb',getComputedStyle(box).paddingBottom); box.style.setProperty('--ux-pi',getComputedStyle(box).paddingInlineStart); } });
+}
+function common(){
+  const mc=$('mcontent');
+  [mc,...document.querySelectorAll('.modal-overlay')].forEach(r=>{ if(!r)return; safe('files',()=>fileInputs(r)); safe('cards',()=>cardTables(r)); safe('names',()=>nameThings(r)); });
+  safe('modals',modals);
+}
+/* الرسائل: وقت يكفي لقراءتها، وتُغلق باللمس، ولا تتكرر نفسها */
+window.showToast=function(msg,type){
+  const tc=$('toastContainer'); if(!tc)return; type=type||'i'; msg=String(msg==null?'':msg);
+  if(!tc.hasAttribute('role')){ tc.setAttribute('role','status'); tc.setAttribute('aria-live','polite'); }
+  const ico={i:'ℹ️',s:'✅',e:'❌',w:'⚠️'}, txt=msg.replace(/^(✅|❌|⚠️|ℹ️)\s*/u,'');
+  [...tc.children].forEach(x=>{ if(x.dataset.m===txt||(x.dataset.w&&type!=='i'))x.remove(); });
+  const t=el('div','toast toast-'+type,`<span class="toast-icon">${ico[type]||ico.i}</span><span>${esc(txt)}</span>`); t.dataset.m=txt; if(/^(جاري|⏳)/.test(txt))t.dataset.w='1';
+  const off=()=>{ t.classList.add('out'); setTimeout(()=>t.remove(),260); }; t.onclick=off; tc.appendChild(t);
+  while(tc.children.length>3)tc.firstChild.remove();
+  setTimeout(off,Math.min(11000,Math.max(type==='e'||type==='w'?5500:3200,txt.length*75)));
+};
+/* انقطاع الإنترنت: شريط يبقى ما دام مقطوعاً بدل رسالة تختفي */
+function net(){
+  let n=$('uxNet'); if(navigator.onLine!==false){ if(n){ n.remove(); document.body.classList.remove('ux-nonet'); if(roleOf())showToast('رجع الاتصال بالإنترنت','s'); } return; }
+  if(!n){ n=el('div','','بلا إنترنت: تتصفح آخر بيانات محفوظة'); n.id='uxNet'; n.setAttribute('role','status'); document.body.appendChild(n); document.body.classList.add('ux-nonet'); }
+}
+window.addEventListener('online',net); window.addEventListener('offline',net); net();
+/* الدخول: نقول أي حقل ناقص ونضع المؤشر فيه */
+const _login=window.doLogin;
+if(typeof _login==='function')window.doLogin=function(){
+  const i=$('inpId'), p=$('inpPh'), miss=i&&!i.value.trim()?i:p&&!p.value.trim()?p:null;
+  if(miss){ const l=miss===i?((document.querySelector('label[for=inpId]')||{}).textContent||(i.placeholder||'رقمك').replace(/^أدخل\s*/,'')).trim():'الرمز السري'; showErr('اكتب '+l+' أولاً'); miss.setAttribute('aria-invalid','true'); miss.addEventListener('input',()=>{ miss.removeAttribute('aria-invalid'); const e=$('errBox'); if(e)e.style.display='none'; },{once:true}); miss.focus(); return; }
+  return _login.apply(this,arguments);
+};
+const _reload=window.reloadRequestsPage;
+if(typeof _reload==='function')window.reloadRequestsPage=function(){ _pick[roleOf()+'_req']='list'; return _reload.apply(this,arguments); };
+
 let _q=false;
-const schedule_=()=>{ if(_q)return; _q=true; queueMicrotask(()=>{ _q=false; enhance(); obs.takeRecords(); }); };
+const schedule_=()=>{ if(_q)return; _q=true; queueMicrotask(()=>{ _q=false; enhance(); safe('common',common); obs.takeRecords(); }); };
 const obs=new MutationObserver(schedule_);
 const start=()=>{ const mc=$('mcontent'); if(mc)obs.observe(mc,{childList:true,subtree:true});
+  /* النوافذ تُضاف إلى body: نراقب إضافتها ثم محتواها */
+  const seen=new WeakSet(); new MutationObserver(L=>L.forEach(m=>m.addedNodes.forEach(n=>{ if(n.nodeType===1&&n.classList.contains('modal-overlay')&&!seen.has(n)){ seen.add(n); obs.observe(n,{childList:true,subtree:true}); schedule_(); } }))).observe(document.body,{childList:true});
   const i=$('inpId'), p=$('inpPh');                                    // تعبئة مدير كلمات المرور
   if(i){ i.inputMode='numeric'; if(!i.autocomplete)i.autocomplete='username'; } if(p&&!p.autocomplete)p.autocomplete='current-password'; };
 start();

@@ -73,4 +73,31 @@ async function look(b){
   await p.click('#thmPickBtn'); await p.click('.thm-card:has(.ux-sw-auto)'); ok('«تلقائي» يعيد ألوان المناسبة',(await see()).act===auto.act,await see());
   ok('المظهر بلا أخطاء',!p.errs.length,p.errs); await p.context().close();
 }
-(async()=>{ const b=await chromium.launch(); try{ await Promise.all([trainer(b),admin(b),student(b),look(b)]); }finally{ await b.close(); } console.log(bad?bad+' فشل':'نجحت كلها'); process.exit(bad?1:0); })().catch(e=>{console.error(e);process.exit(1)});
+async function review(b){
+  const J=[];
+  J.push((async()=>{ const p=await open(b,'s',true); await go(p,'S','services');
+    ok('الطلبات: طلباتي أولاً',await p.isVisible('.req-notes')&&!await p.isVisible('.request-composer'));
+    await p.tap('.ux-tab[data-v=new]'); ok('والنموذج في تبويبه',await p.isVisible('.request-composer')&&!await p.isVisible('.req-notes'));
+    ok('حقل الملف بالعربية',/اختر ملفاً/.test(await p.locator('.ux-file:visible').first().textContent()));
+    await p.locator('#rq-file').setInputFiles({name:'عذر.pdf',mimeType:'application/pdf',buffer:Buffer.from('x')}); ok('ويعرض اسم الملف',/عذر\.pdf/.test(await p.locator('#rq-file+.ux-file').textContent()));
+    await p.evaluate(()=>resubmitRequest('R100')); await p.waitForTimeout(100); await p.fill('#reqEditDetails','نص جديد');
+    await p.locator('#reqEditModal').tap({position:{x:195,y:830}}); ok('الضغط خارج النافذة لا يمحو ما كُتب',await p.isVisible('#reqEditDetails')&&await p.inputValue('#reqEditDetails')==='نص جديد');
+    await p.locator('#reqEditModal .btn-out').tap(); ok('و«إلغاء» يغلقها',!await p.$('#reqEditModal'));
+    await p.context().setOffline(true); await p.waitForTimeout(80); ok('شريط انقطاع الإنترنت',await p.isVisible('#uxNet')); await p.context().setOffline(false); await p.waitForTimeout(80); ok('ويختفي مع عودته',!await p.$('#uxNet'));
+    ok('المراجعة (متدرب) بلا أخطاء',!p.errs.length,p.errs); await p.context().close(); })());
+  J.push((async()=>{ const p=await open(b,'a',true); await go(p,'A','accounts');
+    const bx=await p.locator('table[data-ux-c="1"] tbody tr').first().locator('.btn').last().boundingBox(); ok('أزرار المتدرب داخل الشاشة',bx&&bx.x>=0&&bx.x+bx.width<=390,bx);
+    await p.fill('.list-search input','يوسف'); await p.waitForTimeout(400); ok('والبحث يعمل على البطاقات',await p.locator('table[data-ux-c="1"] tbody tr:visible').count()===1,await p.locator('table[data-ux-c="1"] tbody tr:visible').count());
+    await p.evaluate(()=>accountModal('student','add')); await p.waitForTimeout(500); const f=await p.locator('#accModal .ux-foot').boundingBox(); ok('زر الحفظ ظاهر في النافذة الطويلة',f&&f.y+f.height<=844,f); await p.locator('#accModal .modal-close').tap();
+    await go(p,'A','settings'); ok('أقسام الإعدادات مطوية',!await p.isVisible('#acadCfgPanel')); await p.locator('.ux-acc',{hasText:'القواعد الأكاديمية'}).tap(); ok('وتُفتح باللمس',await p.isVisible('#acadCfgPanel'));
+    await p.locator('#setCatTabs button',{hasText:'البريد'}).tap(); await p.waitForTimeout(80); ok('والتصنيف يفتح قسمه',await p.isVisible('.mail-sw')&&!await p.isVisible('#acadCfgPanel'));
+    await go(p,'A','dashboard'); ok('لا تتويج قبل رصد الدرجات',/يظهر الترتيب/.test(await p.textContent('#mcontent'))&&!await p.locator('.stitle:visible',{hasText:'منصة تتويج'}).count());
+    ok('المراجعة (إدارة) بلا أخطاء',!p.errs.length,p.errs); await p.context().close(); })());
+  J.push((async()=>{ const p=await open(b,'t',true); await go(p,'T','lesson'); await p.locator('.ux-chips summary').first().tap(); await p.locator('.ux-chips .lp-chip').first().tap(); ok('خيارات التحضير مطوية بعدّاد',/1$/.test((await p.locator('.ux-chips summary').first().textContent()).trim()));
+    const picked=await p.evaluate(()=>document.querySelectorAll('.lp-chips input:checked').length); ok('والاختيار محفوظ في النموذج',picked===1,picked);
+    ok('المراجعة (مدرب) بلا أخطاء',!p.errs.length,p.errs); await p.context().close(); })());
+  J.push((async()=>{ const c=await b.newContext({viewport:{width:390,height:844}}); await m.install(c,null); const p=await c.newPage(); await p.goto(URL_); await p.waitForFunction(()=>!document.getElementById('splash')); await p.evaluate(()=>doLogin());
+    ok('الدخول: يسمّي الحقل الناقص',/الرقم/.test(await p.textContent('#errBox'))&&await p.evaluate(()=>document.activeElement.id)==='inpId',await p.textContent('#errBox')); await c.close(); })());
+  await Promise.all(J);
+}
+(async()=>{ const b=await chromium.launch(); try{ await Promise.all([trainer(b),admin(b),student(b),look(b),review(b)]); }finally{ await b.close(); } console.log(bad?bad+' فشل':'نجحت كلها'); process.exit(bad?1:0); })().catch(e=>{console.error(e);process.exit(1)});
