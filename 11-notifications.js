@@ -236,16 +236,4 @@ window.showNotifs=function(){
   save('seen',L.filter(x=>!x.act).map(x=>x.id)); updateNotifBadges();
 };
 
-/* ═════════ ④ الإنجليزية ═════════ */
-try{ Object.assign(TRANSLATIONS.en,{
-  'متابعة المتدربين':'Trainee follow-up','متدرب':'trainee','متدربان':'trainees','متدربين':'trainees','متدرباً':'trainees','يحتاج متابعتك':'needs your follow-up','يحتاجان متابعتك':'need your follow-up','يحتاجون متابعتك':'need your follow-up','لا أحد بانتظار متابعتك':'No one is waiting for your follow-up',
-  'بانتظارك':'Waiting','تمت متابعتهم':'Followed up','تمت المتابعة':'Followed up','إعادة':'Put back','إعادة إلى القائمة':'Put back in the list','ابحث باسم المتدرب أو المادة':'Search by trainee or course','كل الشعب':'All sections',
-  'غياب':'Absence','بنود ضعيفة':'weak items','بنداً ضعيفاً':'weak items','بند ضعيف':'1 weak item','بندان ضعيفان':'2 weak items','أداء منخفض':'Low grade','راسب':'Failed','مواد رسوب':'failed courses','مواد أداؤها منخفض':'low-grade courses',
-  'شعبة':'Section','مادة واحدة':'1 course','مادتان':'2 courses','مواد':'courses','مادة':'courses','الأولى بالمتابعة':'Most urgent','بقية الحالات':'Other cases','عرض المزيد':'Show more','عرض الجميع':'Show all','ملف المتدرب':'Trainee profile',
-  'لا نتائج بهذه التصفية':'No results for this filter','جرّب شعبة أو سبباً آخر.':'Try another section or reason.','لا أحد يحتاج متابعة الآن':'No one needs follow-up now','أنهيت متابعة الجميع':'You followed up with everyone','لم تعلّم أحداً بعد':'No one marked yet',
-  'متى يظهر المتدرب هنا؟':'When does a trainee appear here?','الإيميلات':'Emails','لا يوجد الآن متدرب درجاته تحتاج رسالة تحسين.':'No trainee needs an improvement email now.','رسائل التحسين للمتدربين':'Improvement emails to trainees','معاينة الرسائل':'Preview emails','إرسال الرسائل':'Send emails','مراجعة تنبيهات أُرسلت بالخطأ':'Review alerts sent by mistake',
-  'بانتظار إجراء منك':'Waiting for you','للاطلاع':'For your information','لا جديد الآن':'Nothing new','اختبار مفتوح':'Exam open','واجب أعاده المدرب للتعديل':'Assignment returned for changes','واجب قريب موعده':'Assignment due soon','تسليم بانتظار التصحيح':'submissions to grade','بلاغ مفتوح في المجتمع':'open community reports',
-  'طلبات أخرى بانتظار إجراء':'more requests waiting','اكتمل طلبك':'Your request is complete','اعتُمد طلبك':'Your request was approved','رُفض طلبك':'Your request was rejected','طلبك قيد المعالجة':'Your request is in progress','أُغلق طلبك':'Your request was closed','أُغلق طلبك بنهاية النصف':'Your request closed at the end of the half','أُلغي طلبك':'Your request was cancelled','طلبك يحتاج تعديلاً منك':'Your request needs changes from you','وصل طلبك وبانتظار المراجعة':'Request received, waiting for review',
-  'درجة تحتاج تحسيناً':'A grade needs improvement','درجات تحتاج تحسيناً':'Grades need improvement','متدرب يحتاج متابعة':'Need follow-up','إعلان':'Announcement'
-}); EN_PATTERNS.push([/^(?:متدرب|متدربان|متدربين|متدرباً) بحاجة إلى متابعة: غياب أو درجات$/,'to follow up: absence or grades'],[/^غيابك وصل (\d+)%$/,'Your absence reached $1%'],[/^مادة منتهية بدرجة (\d+)%$/,'Finished with $1%'],[/^راسب بدرجة (\d+)%$/,'Failed with $1%'],[/^شعبة (.+)$/,'Section $1']); }catch(e){}
 })();

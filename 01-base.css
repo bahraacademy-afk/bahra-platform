@@ -498,6 +498,8 @@ body.light-mode .ldg-txt{color:#1a2a4a}
 [dir="ltr"] input,[dir="ltr"] textarea,[dir="ltr"] select{text-align:left}
 [dir="ltr"] .ccard:hover{transform:translateX(3px) translateY(-1px)}
 body.lang-en,body.lang-en *{letter-spacing:.1px}
+body.lang-en .gtable th,body.lang-en .gtable td,body.lang-en .emlog-table th,body.lang-en .kpi-bar-label,body.lang-en .txbtn,
+body.lang-en #mcontent [style*="text-align:right"],body.lang-en .modal-overlay [style*="text-align:right"]{text-align:left !important}
 .sitem{display:flex;align-items:center;gap:10px;padding:11px 18px;font-size:13px;color:var(--muted);cursor:pointer;transition:all .2s;border-right:3px solid transparent;margin-bottom:2px;border-radius:0 8px 8px 0;margin-left:8px}
 .sitem:hover{color:var(--text);background:rgba(100,160,220,.05)}
 .sitem.active{color:var(--text);background:rgba(100,160,220,.08);border-right-color:var(--acc-r)}
