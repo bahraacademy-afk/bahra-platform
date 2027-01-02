@@ -1277,6 +1277,9 @@ let REQ_FLOW_FROM_BOOT=false;
 function setBootPayload(bp){
   if(!bp||!bp.sheets){ BOOT_SHEETS=null; return false; }
   if(bp.idem)SERVER_IDEM=true;
+  try{ LS.setItem('bla_boot_parts',bp.parts?'1':''); }catch(e){}
+  window._reqFile=!!bp.reqFile; if(bp.excOpen)setTimeout(lockExcuseFiles,6000);
+  if(user&&typeof bp.mustChange!=='undefined'){ user.mustChange=!!bp.mustChange; if(user.mustChange)askNewPassword(); }
   BOOT_SHEETS=bp.sheets; BOOT_AT=Date.now();
   if(bp.flow&&bp.flow.cats)REQ_FLOW=cleanRequestFlow(bp.flow);
   if(bp.termLocks)TERM_LOCKS=bp.termLocks;
@@ -1352,7 +1355,16 @@ async function bootLoadCore_(){
   try{
     // الإقلاع قد يوقظ الشيت ويقرأ تبويبات الدور كلها؛ 25 ثانية كانت تقطعه
     // ثم تبدأ الواجهة طلبات منفصلة، فيتضاعف الانتظار وتظهر رسالة التحميل العامة.
-    const ask=()=>jsonpTo(AUTH_URL,{action:'boot',token:SESSION.token},60000);
+    /* ⚡ الإدارة تقرأ كل التبويبات: نطلبها نصفين معاً. خادمٌ قديم لا يعرف
+       النصفين لا يُرسل parts، فيبقى الطلب واحداً كما كان. */
+    const one=part=>jsonpTo(AUTH_URL,Object.assign({action:'boot',token:SESSION.token},part?{part}:{}),60000);
+    const ask=async()=>{
+      if(role!=='a'||LS.getItem('bla_boot_parts')!=='1')return one();
+      const [a,b]=await Promise.all([one(1),one(2)]);
+      if(!a||!a.ok||a.part!==1)return a;                 // خطأ، أو خادمٌ رجع لنسخة أقدم أرسل كل شيء
+      if(!b||!b.ok)return b;
+      Object.assign(a.sheets,b.sheets); return a;
+    };
     let d;
     try{ d=await ask(); }
     catch(e){                                // انقطاع لحظي ⇒ محاولة ثانية قبل إعلان الفشل
@@ -1395,7 +1407,7 @@ function dropReadCaches_(){
   try{ staffCache=null; }catch(e){}
 }
 const READ_ACTIONS_=new Set(['login','boot','getSheet','ping','staffList','getReqFlow','aiStatus','aiAsk','aiPing',
-  'getMailCfg','auditTail','perfProbe','sendOTP','verifyOTP','roleSwitch','systemStats','version']);
+  'getMailCfg','auditTail','perfProbe','sendOTP','verifyOTP','roleSwitch','systemStats','version','reqFile']);
 /* كتابات تُحدِّث بالمفتاح ⇒ إعادة إرسالها آمنة. ما عداها قد يتكرّر لو أُعيد
    بعد انتهاء المهلة، لأن الخادم ربما نفّذه وتأخّر ردّه فقط. */
 const IDEMPOTENT_=new Set(['saveDailyAbsence','saveAttendance','saveGrades','saveDetailGrades','saveSchedule','saveRubric',
@@ -1938,40 +1950,42 @@ function warmServer(){
    تبقى أعطالٌ مُصلَحةٌ ظاهرة، ولا شيء في الواجهة يقول السبب. الآن
    يقارن العميل بصمته ببصمة الخادم ويقولها صراحةً.
    ⚠️ ارفع الرقمين معاً عند كل تعديل جوهري. */
-const CLIENT_BUILD='2026-12-30.2';
+const CLIENT_BUILD='2027-01-02.1';
 let SERVER_BUILD=null;
 function buildSeen(r){
   try{
     SERVER_BUILD=(r&&r.build)?String(r.build):'';
-    document.getElementById('buildWarn')?.remove();
+    buildBanner();
   }catch(e){}
 }
 function buildProbe(){
   try{ jsonpTo(AUTH_URL,{action:'ping'},9000).then(buildSeen).catch(()=>{}); }catch(e){}
 }
+/* للإدارة وحدها: هي من ينشر الخادم، وغيرها لا يملك حلّاً لهذا التنبيه */
 function buildBanner(){
   if(SERVER_BUILD===null)return;                       // ما وصل ردّ بعد
+  if(!user||user.role!=='a'){ document.getElementById('buildWarn')?.remove(); return; }
   if(SERVER_BUILD===CLIENT_BUILD){                      // متطابقان — أزل أي تنبيهٍ سابق
     const old=document.getElementById('buildWarn'); if(old)old.remove(); return;
   }
   try{ if(LS.getItem('bla_build_hide')===CLIENT_BUILD+'|'+SERVER_BUILD)return; }catch(e){}
   const serverOld=!SERVER_BUILD||SERVER_BUILD<CLIENT_BUILD;
   const msg=serverOld
-    ? '⚠️ <b>الخادم ينفّذ نسخةً قديمة من Code.gs</b> — إصلاحاتٌ كثيرة عندك في الملف ولم تصل الخادم بعد. '+
-      'افتح Apps Script ← الصق Code.gs ← <b>Deploy ← Manage deployments ← ✏️ ← New version ← Deploy</b>.'
-    : '⚠️ <b>الصفحة التي تفتحها نسخةٌ قديمة</b> — ارفع index.html الجديد إلى GitHub Pages ثم حدّث الصفحة (Ctrl+Shift+R).';
+    ? '⚠️ <b>الخادم المنشور نسخته قديمة</b><div>بعض الإصلاحات لا تعمل حتى تنشر آخر Code.gs من Apps Script: نشر ← إدارة عمليات النشر ← ✏️ ← إصدار جديد ← نشر</div>'
+    : '⚠️ <b>الصفحة المفتوحة نسختها قديمة</b><div>حدّث الصفحة. إن بقي التنبيه فالملفات الجديدة لم تُنشر بعد</div>';
   const det=`نسخة الصفحة ${esc(CLIENT_BUILD)} · نسخة الخادم ${esc(SERVER_BUILD||'بلا بصمة (قديمة)')}`;
   topBanner('buildWarn',msg,det,()=>{try{LS.setItem('bla_build_hide',CLIENT_BUILD+'|'+SERVER_BUILD);}catch(e){}});
 }
-/* شريطٌ ثابت أعلى الصفحة: للأعطال التي تعطّل العمل ولا تكفيها رسالةٌ
+/* شريطٌ أعلى محتوى الصفحة: للأعطال التي تعطّل العمل ولا تكفيها رسالةٌ
    عابرة تختفي بعد ثلاث ثوانٍ قبل أن يقرأها أحد. */
 function topBanner(id,msg,det,onHide){
   let host=document.getElementById('topBanners');
   if(!host){
     host=document.createElement('div');
     host.id='topBanners';
-    host.style.cssText='position:fixed;inset-inline:0;top:0;z-index:99999';
-    document.body.appendChild(host);
+    /* داخل الصفحة فوق المحتوى: كان ثابتاً فوق الشريط العلوي فيغطي الجرس والقائمة */
+    const mc=document.getElementById('mcontent');
+    if(mc)mc.parentElement.before(host); else document.body.prepend(host);
   }
   document.getElementById(id)?.remove();
   const d=document.createElement('div');
@@ -2432,8 +2446,21 @@ function finishLogin(){
   showApp();
   initIdleGuard();
   if(!REQ_FLOW_FROM_BOOT) loadReqFlow();   // 🔀 لم تصل مع حمولة الإقلاع → اجلبها
-  // إلزام تغيير الرمز الافتراضي (رقم الجوال) أول دخول
-  if(user && user.mustChange){ setTimeout(()=>openChangePassword(true), 400); }
+  buildBanner();
+  askNewPassword();
+}
+// إلزام تغيير الرمز الافتراضي (رقم الجوال) — عند الدخول وعند فتح جلسة محفوظة. الخادم هو من يقول
+function askNewPassword(){
+  setTimeout(()=>{ if(user&&user.mustChange&&SESSION.token&&!document.getElementById('pwModal')&&!document.querySelector('.lx-exam'))openChangePassword(true); },900);
+}
+// 🔒 مرفقات الأعذار القديمة كانت مفتوحة لكل من معه الرابط: تُقفل مرة واحدة بعد نشر الخادم الجديد
+async function lockExcuseFiles(){
+  if(window._excRan||!user||user.role!=='a')return;
+  window._excRan=true;                                  // مرة لكل فتحٍ للصفحة، والخادم يتذكّر الاكتمال
+  for(let i=0;i<20&&SESSION.token;i++){
+    let r=null; try{ r=await postJSONRead(SCRIPT_URL,{token:SESSION.token,action:'excusePrivate'},150000); }catch(_){}
+    if(!r||r.status!=='ok'||r.done||!r.changed)return;
+  }
 }
 // ===== تغيير كلمة المرور (إلزامي أول دخول · واختياري من الملف الشخصي) =====
 function openChangePassword(forced){
@@ -2443,6 +2470,7 @@ function openChangePassword(forced){
   ov.innerHTML=`<div class="modal" style="max-width:420px">
     <div class="modal-title"><span>🔐 ${forced?'تعيين رمز سري جديد':'تغيير الرمز السري'}</span>${forced?'':`<button class="modal-close" onclick="document.getElementById('pwModal').remove()">✕</button>`}</div>
     ${forced?`<div class="alert aw" style="margin:6px 0 12px"><span class="aicon">⚠️</span>لأمان حسابك، غيّر الرمز الافتراضي (رقم جوالك) قبل المتابعة.</div>`:''}
+    <div class="mform-group"><label>الرمز الحالي</label><input type="password" id="pw_old" autocomplete="current-password" placeholder="${forced?'رقم جوالك':'الرمز الذي تدخل به الآن'}" style="${fld}"></div>
     <div class="mform-group"><label>الرمز الجديد</label><input type="password" id="pw_new" placeholder="4 خانات على الأقل" style="${fld}"></div>
     <div class="mform-group"><label>تأكيد الرمز</label><input type="password" id="pw_conf" placeholder="أعد كتابة الرمز" style="${fld}"></div>
     <div style="font-size:11px;color:var(--muted);margin:8px 0 4px">لا تستخدم رقم جوالك · احفظه في مكان آمن</div>
@@ -2452,11 +2480,13 @@ function openChangePassword(forced){
     </div>
   </div>`;
   document.body.appendChild(ov);
-  setTimeout(()=>{const el=document.getElementById('pw_new');if(el)el.focus();},120);
+  setTimeout(()=>{const el=document.getElementById('pw_old');if(el)el.focus();},120);
 }
 async function submitChangePassword(forced){
   const np=(document.getElementById('pw_new').value||'').trim();
   const cf=(document.getElementById('pw_conf').value||'').trim();
+  const od=norm((document.getElementById('pw_old').value||'').trim());
+  if(!od){showToast('اكتب رمزك الحالي','w');return;}
   if(/^0/.test(np)){showToast('لا تبدأ الرمز بصفر — شاشة الدخول تحذف الصفر الأول فلن تقدر تدخل به','w');return;}
   if(np.length<4){showToast('الرمز قصير — 4 خانات على الأقل','w');return;}
   if(np!==cf){showToast('الرمز والتأكيد غير متطابقين','w');return;}
@@ -2466,10 +2496,12 @@ async function submitChangePassword(forced){
     /* 🔐 POST أولاً: الرمز في جسم الطلب لا في رابطٍ يُسجَّل. والرابط احتياطٌ
        إن كان الخادم المنشور لا يعرف هذا الفعل عبر POST. */
     let res=null;
-    try{ res=await postJSONRead(SCRIPT_URL,{token:SESSION.token,action:'changePassword',newPw:np,data:JSON.stringify({newPw:np})}); }catch(_){}
-    if(!res||(res.status!=='ok'&&!res.hint)) res=await jsonpCall({action:'changePassword',data:JSON.stringify({newPw:np})});
+    try{ res=await postJSONRead(SCRIPT_URL,{token:SESSION.token,action:'changePassword',newPw:np,oldPw:od}); }catch(_){}
+    if(!res||(res.status!=='ok'&&!res.hint)) res=await jsonpCall({action:'changePassword',data:JSON.stringify({newPw:np,oldPw:od})});
     if(res&&res.status==='ok'){
       showToast('✅ تم تغيير الرمز بنجاح','s');
+      // بقية الأجهزة تخرج، وهذا الجهاز يكمل بالرمز الجديد
+      if(res.token){ SESSION.token=res.token; try{LS.setItem('bla_token',res.token);}catch(e){} }
       user.mustChange=false;
       try{LS.setItem('bla_user',JSON.stringify(user));}catch(e){}
       const m=document.getElementById('pwModal'); if(m)m.remove();
