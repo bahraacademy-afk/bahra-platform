@@ -282,6 +282,27 @@ function reqExcuseParse(r){
     excuseType:((d.match(/نوع العذر:\s*([^|]+)/)||[])[1]||'').trim(),
     file:((d.match(/الملف:\s*(\S+)/)||[])[1]||'').trim()};
 }
+/* 📎 مرفق العذر خاص: يُجلب من الخادم بعد فحص الصلاحية. والخادم القديم يبقى على الرابط */
+function openReqFile(ev,a,rid){
+  if(!window._reqFile)return true;
+  ev.preventDefault();
+  if(a.dataset.busy)return false;
+  a.dataset.busy='1'; const old=a.innerHTML; a.textContent='⏳ جاري الفتح...';
+  callServer(AUTH_URL,{action:'reqFile',token:SESSION.token,rid}).then(d=>{
+    if(!d||!d.ok){ if(d&&d.error==='outside'){ window.open(a.href,'_blank','noopener'); return; } throw new Error((d&&d.msg)||'تعذّر فتح المرفق'); }
+    const bin=atob(d.data), u8=new Uint8Array(bin.length); for(let i=0;i<bin.length;i++)u8[i]=bin.charCodeAt(i);
+    const img=/^image\/(png|jpe?g)$/.test(d.mime), pdf=d.mime==='application/pdf';
+    const url=URL.createObjectURL(new Blob([u8],{type:img||pdf?d.mime:'application/octet-stream'}));
+    document.getElementById('imgViewer')?.remove();
+    const v=document.createElement('div'); v.className='img-viewer'; v.id='imgViewer'; v.setAttribute('role','dialog');
+    v.innerHTML=`<div class="iv-title" data-notx>${esc(d.name)}</div>${img?`<img src="${url}" alt="${escAttr(d.name)}">`:'<div style="font-size:64px">📄</div>'}<div class="iv-bar">${pdf?`<a class="btn btn-b btn-sm" href="${url}" target="_blank">فتح</a>`:''}<a class="btn btn-out btn-sm" href="${url}" download="${escAttr(d.name)}">⬇️ تنزيل</a><button class="btn btn-out btn-sm">✕ إغلاق</button></div>`;
+    v.onclick=e=>{ if(e.target===v||e.target.tagName==='BUTTON'){ v.remove(); setTimeout(()=>URL.revokeObjectURL(url),60000); } };
+    document.body.appendChild(v);
+  }).catch(e=>showToast(/[ء-ي]/.test(e&&e.message||'')?e.message:'تعذّر فتح المرفق — جرّب مرة أخرى','e'))
+    .finally(()=>{ a.innerHTML=old; delete a.dataset.busy; });
+  return false;
+}
+window.openReqFile=openReqFile;
 function resolveRequesterInfo(r){
   const onlyD=x=>String(x||'').replace(/[^0-9]/g,'');
   const sid=String((r&&r.sid)||'').trim(), sidD=onlyD(sid);
@@ -328,7 +349,7 @@ function reqCard(r,opts){
         :`<div class="alert aw" style="margin-top:8px">⚠️ لا يوجد غياب مسجّل (غائب/متأخر) في التواريخ المحددة بقاعدة الغياب (النسبة الحالية: <b>${curPct}%</b>)</div>`;
     }
     body=`<div class="req-detail-grid"><div><span>المادة</span><b>${esc(ex.course||'—')}</b></div><div><span>أيام الغياب</span><b>${esc(ex.days||'—')}</b></div><div><span>الساعات</span><b>${esc(ex.hours||'0')} ساعة</b></div><div><span>نوع العذر</span><b>${esc(ex.excuseType||'—')}</b></div></div>
-      ${ex.reason&&ex.reason!=='—'?`<div class="req-notes">السبب: ${esc(ex.reason)}</div>`:''}${ex.file?`<a class="btn btn-out btn-sm" href="${escUrl(ex.file)}" target="_blank" rel="noopener">📎 فتح المستند</a>`:''}
+      ${ex.reason&&ex.reason!=='—'?`<div class="req-notes">السبب: ${esc(ex.reason)}</div>`:''}${ex.file?`<a class="btn btn-out btn-sm" href="${escUrl(ex.file)}" target="_blank" rel="noopener" onclick="return openReqFile(event,this,'${jsq(r.rid)}')">📎 فتح المستند</a>`:''}
       ${absCheckHtml}
       <div class="cc-meta" style="margin-top:8px">تنخصم نسبة الغياب تلقائياً فور اكتمال الموافقة على العذر.</div>`;
   }else body=r.details?`<div class="req-notes">${esc(r.details)}</div>`:'';
